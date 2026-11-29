@@ -136,17 +136,18 @@ describe("account sync between data folders", () => {
     world = syncSpace();
     const windows = "C:\\Users\\Edu\\.edubot";
     const ffm = await world.device("FFM", { pathRoot: windows });
-    const omarchy = await world.device("omarchy");
+    const unix = "/home/edu/.edubot";
+    const omarchy = await world.device("omarchy", { pathRoot: unix });
     const bot = ffm.store.createBot({ name: "Rutas" });
     ffm.store.setSoul(bot.id, `Lee ${windows}\\workspaces\\${bot.id}\\notas.md antes de responder.\n`);
     ffm.workspace.writeMemoryFile(bot.id, `- El informe está en ${windows}\\workspaces\\${bot.id}\\informe.md\n`);
     await ffm.sync();
     await omarchy.sync();
 
-    expect(omarchy.store.bot(bot.id)?.soul).toBe(`Lee ${omarchy.data}/workspaces/${bot.id}/notas.md antes de responder.\n`);
-    expect(omarchy.workspace.readMemoryFile(bot.id).text).toContain(`- El informe está en ${omarchy.data}/workspaces/${bot.id}/informe.md`);
+    expect(omarchy.store.bot(bot.id)?.soul).toBe(`Lee ${unix}/workspaces/${bot.id}/notas.md antes de responder.\n`);
+    expect(omarchy.workspace.readMemoryFile(bot.id).text).toContain(`- El informe está en ${unix}/workspaces/${bot.id}/informe.md`);
 
-    omarchy.workspace.writeMemoryFile(bot.id, `${omarchy.workspace.readMemoryFile(bot.id).text}- La copia está en ${omarchy.data}/workspaces/${bot.id}/copia.md\n`);
+    omarchy.workspace.writeMemoryFile(bot.id, `${omarchy.workspace.readMemoryFile(bot.id).text}- La copia está en ${unix}/workspaces/${bot.id}/copia.md\n`);
     await omarchy.sync();
     await ffm.sync();
     expect(ffm.workspace.readMemoryFile(bot.id).text).toContain(`- La copia está en ${windows}\\workspaces\\${bot.id}\\copia.md`);
