@@ -1,24 +1,30 @@
-import type { AccountSyncConnected, AccountSyncDeviceCode, AccountSyncPoll, AccountSyncPolicy, AccountSyncStatus, AccountSyncView } from "../../shared/account-sync.ts";
+import type { AccountSyncConnected, AccountSyncDeviceCode, AccountSyncErrorCode, AccountSyncHandoffCheck, AccountSyncPoll, AccountSyncPolicy, AccountSyncStatus, AccountSyncView, KeyHandoffAsked, KeyHandoffCollected, KeyHandoffRequest } from "../../shared/account-sync.ts";
 import type { AccountSyncSecrets, VaultStore } from "../vault-store.ts";
-import { GitHubError, gitHubApi, gitHubTransport, gitHubUser, openSyncRepo, type GitHubHosts } from "./github.ts";
+import { GitHubError, gitHubApi, gitHubTransport, gitHubUser, openSyncRepo, type GitHubHosts, type GitHubTrouble } from "./github.ts";
 import { deviceSignIn, gitHubClientId, NO_GITHUB_APP } from "./github-signin.ts";
+import { BadHandoff, handoffKeyPair, keyGiver } from "./key-handoff.ts";
 import type { LocalDeps } from "./local.ts";
 import { BadRecoveryPhrase, parseRecoveryPhrase, recoveryPhrase } from "./phrase.ts";
-import { BadSyncFile } from "./records.ts";
+import { BadSyncFile, type EntityKey } from "./records.ts";
 import { RUNNER_TIMES, syncRunner, type RunOutcome } from "./runner.ts";
 import { keyFits, newSyncKey, SealError, syncKey, type SyncKey } from "./seal.ts";
 import { SyncFolder } from "./state.ts";
 import { rootFiles, syncOnce, SyncFormatTooNew, WrongSyncKey } from "./sync.ts";
 import { KEYCHECK_FILE, TransportRefused, type SyncTransport } from "./transport.ts";
 
-/** A request the person can fix, answered with this status and one plain line. */
+/** A request the person can fix, answered with this status, one plain line and its code. */
 export class AccountSyncRefusal extends Error {
-  readonly status: 400 | 409;
-  constructor(status: 400 | 409, message: string) {
+  readonly status: 400 | 404 | 409 | 503;
+  readonly code: AccountSyncErrorCode;
+  constructor(status: AccountSyncRefusal["status"], code: AccountSyncErrorCode, message: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
+
+/** One of the person's own computers on Tailscale with an Edu Bot that takes Tailscale trust, found by this computer. */
+export interface TailnetPeer { id: string; name: string; address: string }
 
 export interface AccountSyncDeps {
   dataDir: string;
@@ -31,10 +37,15 @@ export interface AccountSyncDeps {
   clientId?: string;
   log?: (line: string) => void;
   times?: typeof RUNNER_TIMES;
+  /** This computer's own other computers, read from Tailscale here; absent where Tailscale is not looked at. */
+  tailnetPeers?: () => Promise<TailnetPeer[]>;
 }
 
-const CONNECT_FIRST = "Connect with GitHub first.";
-const SYNC_ERRORS = [SyncFormatTooNew, TransportRefused, BadSyncFile, SealError];
+export const PEER_PATH = "/api/account-sync-peer";
+const PEER_MS = 10_000;
+
+export const GITHUB_CODES: Record<GitHubTrouble, AccountSyncErrorCode> = { "signed-out": "signed-out", offline: "offline", "rate-limited": "rate-limited", refused: "github-refused", "public-repo": "repo-public" };
+const connectFirst = () => new AccountSyncRefusal(409, "connect-first", "Connect with GitHub first.");
 
 const keyOf = (held: AccountSyncSecrets): SyncKey | null => (held.key ? syncKey(Buffer.from(held.key, "hex")) : null);
 
@@ -44,17 +55,34 @@ function heldStatus(held: AccountSyncSecrets | null): AccountSyncStatus {
   return held.key ? { state: "ok", lastOkAt: null } : { state: "key-needed" };
 }
 
+/** The code of a sync that stopped, or null for a failure nobody planned for. */
+function stoppedCode(error: unknown): AccountSyncErrorCode | null {
+  if (error instanceof GitHubError) return GITHUB_CODES[error.trouble];
+  if (error instanceof SyncFormatTooNew) return "format-too-new";
+  return [TransportRefused, BadSyncFile, SealError].some((kind) => error instanceof kind) ? "bad-data" : null;
+}
+
 /** Account sync on this computer: GitHub sign-in, the sync key, and the runner. Until someone connects, it reads the
  * Vault once and changes nothing. */
 export function createAccountSync(deps: AccountSyncDeps) {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((line: string) => console.warn(line));
+  const send = deps.fetch ?? fetch;
   const clientId = deps.clientId ?? gitHubClientId();
   const folder = new SyncFolder(deps.dataDir);
   const signIn = clientId ? deviceSignIn({ clientId, hosts: deps.hosts, fetch: deps.fetch, now }) : null;
   let connection: { token: string; transport: SyncTransport } | null = null;
   let generation = 0;
   let status = heldStatus(deps.vault.accountSync());
+  let asking: { name: string; address: string; id: string; expiresAt: number; pair: ReturnType<typeof handoffKeyPair> } | null = null;
+
+  const giver = keyGiver({
+    now, log,
+    held: () => {
+      const held = deps.vault.accountSync();
+      return held?.token && held.key && held.userId !== undefined ? { key: Buffer.from(held.key, "hex"), userId: held.userId } : null;
+    },
+  });
 
   const api = (token: string) => gitHubApi({ token, hosts: deps.hosts, fetch: deps.fetch, sleep: deps.sleep, now });
 
@@ -94,9 +122,9 @@ export function createAccountSync(deps: AccountSyncDeps) {
       setStatus(status.state === "offline" ? status : { state: "offline", since: now() });
       return { kind: "failed" };
     }
-    const known = error instanceof GitHubError || SYNC_ERRORS.some((kind) => error instanceof kind);
-    if (!known) log(`account sync: ${error instanceof Error ? error.name : "error"}: ${error instanceof Error ? error.message : String(error)}`);
-    setStatus({ state: "error", message: known ? (error as Error).message : "Sync stopped because of an unexpected problem; it tries again later." });
+    const code = stoppedCode(error);
+    if (!code) log(`account sync: ${error instanceof Error ? error.name : "error"}: ${error instanceof Error ? error.message : String(error)}`);
+    setStatus(code ? { state: "error", code, message: (error as Error).message } : { state: "error", code: "unexpected", message: "Sync stopped because of an unexpected problem; it tries again later." });
     return { kind: "failed", retryAt: error instanceof GitHubError ? error.retryAt : undefined };
   }
 
@@ -130,15 +158,24 @@ export function createAccountSync(deps: AccountSyncDeps) {
     return { key, made: kept === null };
   }
 
+  /** Another GitHub account starts clean: this computer forgets what it synced and the key, and keeps its own data, so
+   * its first sync sends everything to the new account. */
+  function heldFor(userId: number): AccountSyncSecrets | null {
+    const held = deps.vault.accountSync();
+    if (held?.userId === undefined || held.userId === userId) return held;
+    folder.forgetSynced();
+    return null;
+  }
+
   async function connect(token: string): Promise<AccountSyncConnected> {
     let opened: Awaited<ReturnType<typeof open>>;
     try {
       opened = await open(token);
     } catch (error) {
-      if (error instanceof GitHubError && error.trouble === "signed-out") throw new AccountSyncRefusal(400, "GitHub did not accept this sign-in.");
+      if (error instanceof GitHubError && error.trouble === "signed-out") throw new AccountSyncRefusal(400, "token-refused", "GitHub did not accept this sign-in.");
       throw error;
     }
-    const held = deps.vault.accountSync();
+    const held = heldFor(opened.user.id);
     const { key, made } = await settleKey(opened.transport, held ? keyOf(held) : null);
     deps.vault.setAccountSync({ token, login: opened.user.login, userId: opened.user.id, ...(key ? { key: key.toString("hex") } : {}) });
     generation++;
@@ -148,20 +185,60 @@ export function createAccountSync(deps: AccountSyncDeps) {
     return { state: "connected", view: view(), ...(made && key ? { phrase: recoveryPhrase(key) } : {}) };
   }
 
+  /** Keeps `key` only when it opens the synced data, then starts syncing with it. */
+  async function adoptKey(held: AccountSyncSecrets & { token: string }, key: SyncKey): Promise<boolean> {
+    const transport = await transportFor(held.token);
+    await transport.list();
+    const check = await transport.read(KEYCHECK_FILE);
+    if (!check || !keyFits(key, KEYCHECK_FILE, check)) return false;
+    deps.vault.setAccountSync({ ...held, key: key.toString("hex") });
+    asking = null;
+    generation++;
+    setStatus({ state: "ok", lastOkAt: null });
+    runner.start();
+    return true;
+  }
+
+  function keyNeeded(): AccountSyncSecrets & { token: string; userId: number } {
+    const held = deps.vault.accountSync();
+    if (!held?.token || held.userId === undefined) throw connectFirst();
+    if (held.key) throw new AccountSyncRefusal(409, "bad-request", "This computer already holds the sync key.");
+    return { ...held, token: held.token, userId: held.userId };
+  }
+
+  async function peerCall<T>(address: string, action: string, body: unknown): Promise<{ status: number; body: T & { code?: string } }> {
+    try {
+      const response = await send(`${address}${PEER_PATH}/${action}`, { method: "POST", redirect: "error", cache: "no-store", credentials: "omit",
+        headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(PEER_MS) });
+      return { status: response.status, body: await response.json() as T & { code?: string } };
+    } catch {
+      throw new AccountSyncRefusal(503, "handoff-unreachable", "That computer cannot be reached right now.");
+    }
+  }
+
+  const PEER_CODES = new Set<string>(["handoff-no-key", "handoff-other-account", "handoff-not-trusted", "handoff-busy"]);
+
   function view(): AccountSyncView {
-    return { status, login: deps.vault.accountSync()?.login ?? null, device: folder.heldDevice(), policy: folder.policy(), deviceSignIn: signIn !== null };
+    const peers = folder.peers();
+    return {
+      status, login: deps.vault.accountSync()?.login ?? null, device: folder.heldDevice(), policy: folder.policy(), deviceSignIn: signIn !== null,
+      devices: Object.entries(peers).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+      notices: folder.notices().map((notice) => ({ id: notice.copy, name: notice.name, device: notice.device, at: notice.at })),
+      keyAsks: giver.pending(),
+      asking: asking && now() < asking.expiresAt ? { name: asking.name, expiresAt: asking.expiresAt } : null,
+    };
   }
 
   return {
     view,
 
     async startSignIn(): Promise<AccountSyncDeviceCode> {
-      if (!signIn) throw new AccountSyncRefusal(409, NO_GITHUB_APP);
+      if (!signIn) throw new AccountSyncRefusal(409, "not-set-up", NO_GITHUB_APP);
       return signIn.start();
     },
 
     async pollSignIn(): Promise<AccountSyncPoll> {
-      if (!signIn) throw new AccountSyncRefusal(409, NO_GITHUB_APP);
+      if (!signIn) throw new AccountSyncRefusal(409, "not-set-up", NO_GITHUB_APP);
       const polled = await signIn.poll();
       return polled.state === "signed-in" ? connect(polled.token) : polled;
     },
@@ -170,50 +247,111 @@ export function createAccountSync(deps: AccountSyncDeps) {
 
     async enterKey(phrase: string): Promise<AccountSyncView> {
       const held = deps.vault.accountSync();
-      if (!held?.token) throw new AccountSyncRefusal(409, CONNECT_FIRST);
+      if (!held?.token) throw connectFirst();
       let key: SyncKey;
       try {
         key = parseRecoveryPhrase(phrase);
       } catch (error) {
-        if (error instanceof BadRecoveryPhrase) throw new AccountSyncRefusal(400, error.message);
+        if (error instanceof BadRecoveryPhrase) throw new AccountSyncRefusal(400, error.code, error.message);
         throw error;
       }
-      const transport = await transportFor(held.token);
-      await transport.list();
-      const check = await transport.read(KEYCHECK_FILE);
-      if (!check || !keyFits(key, KEYCHECK_FILE, check)) throw new AccountSyncRefusal(400, "This recovery phrase does not open your synced data.");
-      deps.vault.setAccountSync({ ...held, key: key.toString("hex") });
-      generation++;
-      setStatus({ state: "ok", lastOkAt: null });
-      runner.start();
+      if (!await adoptKey({ ...held, token: held.token }, key)) throw new AccountSyncRefusal(400, "phrase-wrong", "This recovery phrase does not open your synced data.");
       return view();
     },
 
     setPolicy(policy: AccountSyncPolicy): AccountSyncView {
       const unknown = policy.chatsFromHere.find((botId) => !deps.local.store.bot(botId));
-      if (unknown) throw new AccountSyncRefusal(400, `No bot ${unknown} on this computer.`);
+      if (unknown) throw new AccountSyncRefusal(400, "unknown-bot", `No bot ${unknown} on this computer.`);
       folder.setPolicy(policy);
+      return view();
+    },
+
+    dismissNotice(id: string): AccountSyncView {
+      folder.dismissNotice(id as EntityKey);
+      return view();
+    },
+
+    /** The one computer that runs a routine: this one, or another that syncs with it. */
+    placeRoutine(routineId: string, runsOn: string): AccountSyncView {
+      const own = folder.heldDevice();
+      if (!own || !deps.vault.accountSync()?.login) throw connectFirst();
+      if (runsOn !== own.id && !(runsOn in folder.peers())) throw new AccountSyncRefusal(400, "unknown-device", "That computer does not sync with this one.");
+      const routines = deps.local.routines;
+      if (!routines?.listRoutines().some((routine) => routine.id === routineId)) throw new AccountSyncRefusal(404, "unknown-routine", "No such routine on this computer.");
+      routines.adopt((held) => held.routines.filter((routine) => routine.id === routineId && routine.runsOn !== runsOn).map((routine) => Object.assign(routine, { runsOn, updatedAt: now() })));
       return view();
     },
 
     async syncNow(): Promise<AccountSyncView> {
       const held = deps.vault.accountSync();
-      if (!held?.token) throw new AccountSyncRefusal(409, CONNECT_FIRST);
-      if (!held.key) throw new AccountSyncRefusal(409, "Enter the recovery phrase from your other computer first.");
+      if (!held?.token) throw connectFirst();
+      if (!held.key) throw new AccountSyncRefusal(409, "key-first", "Enter the recovery phrase from your other computer first.");
       await runner.runNow();
       return view();
     },
 
-    /** Forgets the GitHub sign-in on this computer; the sealed sync key stays, and bots, chats and the rest stay as they are. */
+    /** Forgets the GitHub sign-in on this computer. The sealed sync key and the account it belongs to stay, and bots,
+     * chats and the rest stay as they are. */
     disconnect(): AccountSyncView {
       signIn?.cancel();
-      const key = deps.vault.accountSync()?.key;
-      deps.vault.setAccountSync(key ? { key } : null);
+      const { key, userId } = deps.vault.accountSync() ?? {};
+      deps.vault.setAccountSync(key ? { key, ...(userId === undefined ? {} : { userId }) } : null);
       connection = null;
+      asking = null;
       generation++;
       status = { state: "off" };
       return view();
     },
+
+    async handoffComputers(): Promise<{ computers: Array<{ id: string; name: string }> }> {
+      keyNeeded();
+      const peers = await deps.tailnetPeers?.() ?? [];
+      return { computers: peers.map(({ id, name }) => ({ id, name })) };
+    },
+
+    /** Asks one of the person's own computers for the key, with a fresh key pair that never leaves this process. */
+    async askKey(computer: string): Promise<AccountSyncView> {
+      const held = keyNeeded();
+      const peer = (await deps.tailnetPeers?.() ?? []).find((candidate) => candidate.id === computer);
+      if (!peer) throw new AccountSyncRefusal(404, "handoff-unknown-computer", "That computer is not one of yours on Tailscale with Edu Bot open.");
+      const pair = handoffKeyPair();
+      const answer = await peerCall<KeyHandoffAsked>(peer.address, "ask", { publicKey: pair.publicKey, userId: held.userId, name: folder.device().name } satisfies KeyHandoffRequest);
+      if (answer.status !== 200 || typeof answer.body.id !== "string") {
+        const code = PEER_CODES.has(String(answer.body.code)) ? answer.body.code as AccountSyncErrorCode : "handoff-not-trusted";
+        throw new AccountSyncRefusal(409, code, `${peer.name} did not take the ask.`);
+      }
+      asking = { name: peer.name, address: peer.address, id: answer.body.id, expiresAt: Math.min(answer.body.expiresAt, now() + 5 * 60_000), pair };
+      return view();
+    },
+
+    async checkAsk(): Promise<AccountSyncHandoffCheck> {
+      const held = keyNeeded();
+      const ask = asking;
+      if (!ask) return { state: "expired", view: view() };
+      if (now() >= ask.expiresAt) { asking = null; return { state: "expired", view: view() }; }
+      const answer = await peerCall<KeyHandoffCollected>(ask.address, "collect", { id: ask.id });
+      const collected = answer.body;
+      if (answer.status === 200 && collected.state === "waiting") return { state: "waiting", view: view() };
+      asking = null;
+      if (answer.status !== 200 || collected.state !== "given") return { state: answer.status === 200 && collected.state === "denied" ? "denied" : "expired", view: view() };
+      let key: SyncKey;
+      try {
+        key = syncKey(ask.pair.open(collected.sealed, ask.id));
+      } catch (error) {
+        if (error instanceof BadHandoff) throw new AccountSyncRefusal(400, "handoff-wrong-key", error.message);
+        throw error;
+      }
+      if (!await adoptKey(held, key)) throw new AccountSyncRefusal(400, "handoff-wrong-key", "The key that came back does not open your synced data.");
+      return { state: "got", view: view() };
+    },
+
+    answerAsk(id: string, give: boolean): AccountSyncView {
+      if (!giver.answer(id, give)) throw new AccountSyncRefusal(404, "handoff-gone", "That ask is no longer waiting.");
+      return view();
+    },
+
+    /** The other computer's side, for the peer route once Tailscale vouched for `node`. */
+    giver,
 
     start(): void {
       const held = deps.vault.accountSync();

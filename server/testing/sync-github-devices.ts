@@ -5,6 +5,9 @@ import { expect, vi } from "vitest";
 import type { AccountSyncConnected, AccountSyncDeviceCode, AccountSyncView } from "../../shared/account-sync.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { createAccountSyncPeerRoute } from "../routes/account-sync-peer.ts";
+import type { TailnetPeer } from "../sync/account.ts";
+import type { TailnetTrust } from "../tailnet-trust.ts";
 import { localOnlyFetch, startFakeGitHubSync } from "./fake-github-sync.ts";
 import { dataDevice } from "./sync-devices.ts";
 
@@ -28,24 +31,30 @@ export async function gitHubWorld() {
     vi.spyOn(console, level).mockImplementation((...parts: unknown[]) => { logs.push(parts.map(String).join(" ")); });
   }
 
-  async function device(name: string, options: { pathRoot?: string; work?: boolean; auth?: RequestAuth } = {}) {
-    const made = await dataDevice(name, options);
+  /** `tailnetPeers`: what this computer finds on Tailscale. `caller`: what Tailscale says of a computer asking it for the key. */
+  async function device(name: string, options: { pathRoot?: string; work?: boolean; auth?: RequestAuth; tailnetPeers?: () => Promise<TailnetPeer[]>; caller?: () => TailnetTrust } = {}) {
+    const made = await dataDevice(name, { ...options, now });
     const busy = new Set<string>();
     const vault = new made.VaultStore({ dataDir: made.data });
     const account = made.createAccountSync({
       dataDir: made.data, local: { store: made.store, routines: made.routines, pathRoot: options.pathRoot, busy: (threadId) => busy.has(threadId) },
       vault, hosts: fake.hosts, fetch, now, clientId: "Iv1.fake-edu-bot", log: (line) => logs.push(line),
-      sleep: async (ms) => { waits.push(ms); },
+      sleep: async (ms) => { waits.push(ms); }, tailnetPeers: options.tailnetPeers,
     });
     const routes = made.createAccountSyncRoutes({ account });
+    const peer = createAccountSyncPeerRoute({ account, unavailable: null, log: (line) => logs.push(line),
+      caller: async () => options.caller?.() ?? { ok: false, reason: "no Tailscale in this test" },
+      attempts: { attemptAllowed: () => ({ ok: true }), noteFailure: () => {} } });
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (await peer(req, res, url.pathname, req.method ?? "GET")) return;
       await routes({ req, res, url, path: url.pathname, method: req.method ?? "GET", auth: options.auth ?? OWNER, json, readBody });
       if (!res.writableEnded) json(res, 404, { error: "no route" });
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     servers.push(server);
-    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/account-sync`;
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const base = `${origin}/api/account-sync`;
 
     async function call<T = AccountSyncView>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
       const response = await globalThis.fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -61,7 +70,7 @@ export async function gitHubWorld() {
     }
 
     const computer = {
-      ...made, vault, account, busy, call, ok,
+      ...made, vault, account, busy, call, ok, origin,
       /** GitHub's device code, typed on github.com as `login`. */
       async signIn(login: string): Promise<AccountSyncConnected> {
         const code = await ok<AccountSyncDeviceCode>("POST", "/github/start", {});
@@ -79,7 +88,7 @@ export async function gitHubWorld() {
   }
 
   return {
-    fake, logs, responses, waits, device,
+    fake, logs, responses, waits, device, now,
     advance(ms: number) { clock += ms; },
     setOffline(value: boolean) { offline = value; },
     async close() {

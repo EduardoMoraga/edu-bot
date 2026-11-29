@@ -56,7 +56,7 @@ export interface SyncResult {
   waiting: number;
 }
 
-interface Remote { device: string; newest: Hlc | null; records: SyncRecord[]; chunks: ChatChunk[] }
+interface Remote { device: string; name: string; newest: Hlc | null; records: SyncRecord[]; chunks: ChatChunk[] }
 
 /** The clear format file and the sealed keycheck: written once, by the computer that made the key. */
 export const rootFiles = (key: SyncKey): SyncFile[] => [{ path: FORMAT_FILE, bytes: encode(SYNC_FORMAT) }, { path: KEYCHECK_FILE, bytes: sealKeycheck(key, KEYCHECK_FILE) }];
@@ -74,8 +74,9 @@ async function openSpace(transport: SyncTransport, key: SyncKey): Promise<SyncFi
 
 const READS_AT_ONCE = 8;
 
-async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, seen: SyncState["seen"]): Promise<Remote[]> {
-  const devices = [...new Set((await transport.list()).flatMap((path) => { const device = layout.deviceOf(path); return device && device !== me ? [device] : []; }))].sort();
+async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, seen: SyncState["seen"]): Promise<{ remotes: Remote[]; listed: boolean }> {
+  const paths = await transport.list();
+  const devices = [...new Set(paths.flatMap((path) => { const device = layout.deviceOf(path); return device && device !== me ? [device] : []; }))].sort();
   const manifests = await mapLimit(devices, READS_AT_ONCE, async (device) => {
     const path = layout.manifest(device);
     const sealed = await transport.read(path);
@@ -88,7 +89,7 @@ async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, s
   const wanted: Array<{ remote: Remote; path: string }> = [];
   for (const { path, manifest } of manifests.filter((held) => held !== null)) {
     const device = manifest.device;
-    const remote: Remote = { device, newest: null, records: [], chunks: [] };
+    const remote: Remote = { device, name: manifest.name, newest: null, records: [], chunks: [] };
     for (const entry of manifest.entries) {
       remote.newest = laterHlc(remote.newest, entry.hlc);
       if (seen[device] && entry.hlc <= seen[device]!) continue;
@@ -98,6 +99,7 @@ async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, s
     remotes.push(remote);
   }
   const files = await mapLimit(wanted, READS_AT_ONCE, async ({ path }) => transport.read(path));
+  const listed = paths.includes(layout.manifest(me));
   wanted.forEach(({ remote, path }, at) => {
     const bytes = files[at];
     if (!bytes) throw new BadSyncFile(`${layout.manifest(remote.device)} lists ${path}, which is not in its folder.`);
@@ -112,7 +114,7 @@ async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, s
       remote.records.push(record);
     }
   });
-  return remotes;
+  return { remotes, listed };
 }
 
 const botOf = (key: EntityKey): string | undefined => {
@@ -254,8 +256,9 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
   const device = folder.device(options.deviceName);
   const state = folder.state();
   const rootFiles = await openSpace(options.transport, options.key);
-  const remotes = await readRemotes(options.transport, options.key, device.id, state.seen);
+  const { remotes, listed } = await readRemotes(options.transport, options.key, device.id, state.seen);
 
+  folder.savePeers(Object.fromEntries(remotes.map((remote) => [remote.device, remote.name])));
   local.placeRoutines(device.id);
   const run = new Run({ local, folder, state, me: device.id, name: device.name, policy: folder.policy(), now: options.now ?? Date.now });
   run.collect();
@@ -273,7 +276,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
   state.clock = run.clock.current;
   folder.saveState(state);
   folder.addNotices(run.notices);
-  if (!records.length && !chunks.length && !rootFiles.length) return { wrote: 0, applied: run.applied, notices: run.notices, waiting: held.size };
+  if (listed && !records.length && !chunks.length && !rootFiles.length) return { wrote: 0, applied: run.applied, notices: run.notices, waiting: held.size };
 
   const files: SyncFile[] = [...rootFiles];
   const published = { ...state.published }, written = [...state.chunks];

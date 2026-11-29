@@ -6,7 +6,7 @@ export interface GitHubHosts { api: string; web: string }
 export const GITHUB: GitHubHosts = { api: "https://api.github.com", web: "https://github.com" };
 export const SYNC_REPO = "edu-bot-sync";
 
-export type GitHubTrouble = "signed-out" | "offline" | "rate-limited" | "refused";
+export type GitHubTrouble = "signed-out" | "offline" | "rate-limited" | "refused" | "public-repo";
 
 /** Every failure talking to GitHub. Messages are one plain line and never hold the token. */
 export class GitHubError extends Error {
@@ -110,7 +110,7 @@ export async function openSyncRepo(api: GitHubApi, login: string): Promise<SyncR
     ? expectBody(await api.call("POST", "/user/repos", { name: SYNC_REPO, private: true, auto_init: true, description: "Edu Bot account sync. Every file is encrypted on your computers." }), [201], repoSchema,
       `create the private repo ${SYNC_REPO}; give the token access to a private repo named ${SYNC_REPO}`)
     : expectBody(found, [200], repoSchema, `open the repo ${SYNC_REPO}`);
-  if (!repo.private) throw new GitHubError("refused", `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.`);
+  if (!repo.private) throw new GitHubError("public-repo", `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.`);
   return { owner: repo.owner.login, name: repo.name, branch: repo.default_branch };
 }
 

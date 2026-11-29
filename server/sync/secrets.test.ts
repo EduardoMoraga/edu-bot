@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { syncSpace, type SyncDevice } from "../testing/sync-devices.ts";
+import { tailnetStatus, tailnetWhois } from "../testing/fake-tailscale.ts";
 import { gitHubWorld, type GitHubWorld } from "../testing/sync-github-devices.ts";
+import { tailnetCallerTrusted } from "../tailnet-trust.ts";
 import { VaultStore } from "../vault-store.ts";
 import { parseRecoveryPhrase } from "./phrase.ts";
 import { open } from "./seal.ts";
@@ -110,4 +112,35 @@ it("never puts the GitHub token or the sync key in a response, a log line, confi
   }
   const phraseAnswer = github.responses.find((body) => body.includes(first.phrase!))!;
   for (const [name, value] of Object.entries(secrets)) if (!name.startsWith("recovery phrase")) expect(phraseAnswer.includes(value), `${name} is in the phrase's answer`).toBe(false);
+});
+
+it("never puts the sync key handed over Tailscale in a response other than its sealed blob, a log line, config.json, a notice or any written byte", async () => {
+  github = await gitHubWorld();
+  github.fake.addUser("edu");
+  const address = "100.100.2.2";
+  const a = await github.device("A", { caller: () => tailnetCallerTrusted(JSON.stringify(tailnetStatus()), JSON.stringify(tailnetWhois({ address })), address) });
+  const first = await a.signIn("edu");
+  const b = await github.device("B", { tailnetPeers: async () => [{ id: "a.tail1234.ts.net", name: "A", address: a.origin }] });
+  await b.signIn("edu");
+  const from = github.responses.length;
+  await b.ok("POST", "/handoff/ask", { computer: "a.tail1234.ts.net" });
+  const [ask] = (await a.ok("GET", "")).keyAsks;
+  await a.ok("POST", "/handoff/answer", { id: ask!.id, give: true });
+  const peerAnswers: string[] = [];
+  const peerFetch = globalThis.fetch;
+  const collected = await peerFetch(`${a.origin}/api/account-sync-peer/collect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ask!.id }) });
+  peerAnswers.push(await collected.text());
+  expect(JSON.parse(peerAnswers[0]!), "collected once").toEqual({ state: "given", sealed: expect.any(Object) });
+  expect((await b.call("POST", "/handoff/check", {})).body, "the asker only gets what was not collected yet").toMatchObject({ state: "expired" });
+  await b.ok("POST", "/key", { phrase: first.phrase });
+  for (const device of [a, b, a]) await device.sync();
+
+  const key = parseRecoveryPhrase(first.phrase!);
+  const forms = [key.toString("hex"), key.toString("base64"), key.toString("base64url"), key.toString("latin1"), first.phrase!, first.phrase!.replaceAll("-", "")];
+  const places: Record<string, string> = {
+    "a response": [...github.responses.slice(from), ...peerAnswers].join("\n"), "a log line": github.logs.join("\n"),
+    "a written byte": [...filesUnder(a.data), ...filesUnder(b.data)].map((bytes) => bytes.toString("latin1")).join("\n"),
+    "config.json": [a, b].map((device) => { try { return readFileSync(join(device.data, "config.json"), "utf8"); } catch { return ""; } }).join("\n"),
+  };
+  for (const [where, text] of Object.entries(places)) for (const form of forms) expect(text.includes(form), `the key reached ${where}`).toBe(false);
 });
