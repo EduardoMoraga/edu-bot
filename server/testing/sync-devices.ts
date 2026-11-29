@@ -6,7 +6,8 @@ import { vi } from "vitest";
 import { MemorySpace, type SyncTransport } from "../sync/transport.ts";
 import { newSyncKey, type SyncKey } from "../sync/seal.ts";
 
-export async function syncDevice(space: MemorySpace, key: SyncKey, name: string, options: { pathRoot?: string; work?: boolean; now?: () => number } = {}) {
+/** A throwaway HOME with its own module graph, so each device has its own data folder. */
+export async function dataDevice(name: string, options: { pathRoot?: string; work?: boolean; now?: () => number } = {}) {
   const home = mkdtempSync(join(tmpdir(), `omb-sync-${name.toLowerCase()}-`));
   vi.resetModules();
   vi.stubEnv("HOME", home);
@@ -16,6 +17,9 @@ export async function syncDevice(space: MemorySpace, key: SyncKey, name: string,
   const { RoutineManager } = await import("../routines.ts");
   const sync = await import("../sync/sync.ts");
   const { SyncFolder } = await import("../sync/state.ts");
+  const { createAccountSync } = await import("../sync/account.ts");
+  const { createAccountSyncRoutes } = await import("../routes/account-sync.ts");
+  const { VaultStore } = await import("../vault-store.ts");
   const skills = await import("../skills.ts");
   const library = await import("../skill-library.ts");
   const workspace = await import("../workspace.ts");
@@ -34,16 +38,23 @@ export async function syncDevice(space: MemorySpace, key: SyncKey, name: string,
     createTask: (botId, title) => { const task = store.createTask(botId, title); return task ? { threadId: task.threadId } : null; },
     startTurn: async (botId) => { started.push(botId); },
   });
-  const transport = space.transport(device.id);
   return {
-    name, home, data, device, folder, store, routines, started, skills, library, workspace, transport,
-    sync: (extra: { key?: SyncKey; transport?: SyncTransport } = {}) =>
-      sync.syncOnce({ store, routines, transport: extra.transport ?? transport, key: extra.key ?? key, pathRoot: options.pathRoot }),
+    name, home, data, device, folder, store, routines, started, skills, library, workspace, syncOnce: sync.syncOnce, createAccountSync, createAccountSyncRoutes, VaultStore,
     close() {
       routines.close();
       messageDb.closeMessageDb();
       rmSync(home, { recursive: true, force: true });
     },
+  };
+}
+
+export async function syncDevice(space: MemorySpace, key: SyncKey, name: string, options: { pathRoot?: string; work?: boolean; now?: () => number } = {}) {
+  const made = await dataDevice(name, options);
+  const transport = space.transport(made.device.id);
+  return {
+    ...made, transport,
+    sync: (extra: { key?: SyncKey; transport?: SyncTransport } = {}) =>
+      made.syncOnce({ store: made.store, routines: made.routines, transport: extra.transport ?? transport, key: extra.key ?? key, pathRoot: options.pathRoot }),
   };
 }
 
@@ -68,4 +79,4 @@ export function syncSpace() {
 }
 
 export const skillMd = (name: string, body: string) => `---\nname: ${name}\ndescription: ${body.slice(0, 60)}\n---\n\n${body}\n`;
-export const texts = (device: SyncDevice, threadId: string) => device.store.messagesFor(threadId).filter((row) => row.kind === "text").map((row) => row.text);
+export const texts = (device: Pick<SyncDevice, "store">, threadId: string) => device.store.messagesFor(threadId).filter((row) => row.kind === "text").map((row) => row.text);

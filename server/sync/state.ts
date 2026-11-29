@@ -68,8 +68,12 @@ export class SyncFolder {
     writeFileAtomicIfChanged(join(this.root, name), `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600 });
   }
 
+  heldDevice(): SyncDevice | null {
+    return readJson(join(this.root, "device.json"), deviceSchema);
+  }
+
   device(name?: string): SyncDevice {
-    const held = readJson(join(this.root, "device.json"), deviceSchema);
+    const held = this.heldDevice();
     if (held) return held;
     const made = { id: randomUUID(), name: name?.trim() || process.env.OMB_ENVIRONMENT_LABEL?.trim() || hostname().replace(/\.local$/iu, "") || "Edu Bot" };
     this.write("device.json", made);
