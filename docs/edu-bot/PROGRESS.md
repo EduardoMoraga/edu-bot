@@ -272,6 +272,10 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   Ya decidiste las 2 preguntas (25-11): sin clic de confirmación, y FFM también recibe órdenes.
 - [ ] Prueba con varios equipos: [multi-device-test.md](multi-device-test.md). Pendiente: se hace con tus manos
   en los equipos.
+- [ ] **Sincronizar tu cuenta (v0.4.0), PR 1 de 4: el núcleo** (29-11; espera tu aprobación). Lee bots, SOUL.md,
+  skills, rutinas, salas, memoria y chats; los cifra; los junta sin perder nada. Aún no usa GitHub ni tiene
+  pantalla. Probado con 2 y 3 carpetas de datos de prueba: bots, chats, ediciones al mismo tiempo, borrados, FFM,
+  rutas de Windows, rutinas, llave equivocada y que ninguna llave viaje.
 
 ## Cómo trabajamos
 
