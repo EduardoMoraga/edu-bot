@@ -142,16 +142,19 @@ describe("encrypted full workspace backups", () => {
     expect(readFileSync(join(result.safetyCopyPath!, "data", "waits.json"), "utf8")).toBe(here);
   });
 
-  it("leaves Sync with My Cloud's own records out of a backup", async () => {
+  it("leaves Sync with My Cloud's own records and the account sync device out of a backup", async () => {
     const source = directory();
     mkdirSync(join(source, "sync", "trash"), { recursive: true });
     writeFileSync(join(source, "sync", "folders.json"), "[]");
+    mkdirSync(join(source, "account-sync"), { recursive: true });
+    writeFileSync(join(source, "account-sync", "device.json"), JSON.stringify({ id: "device-1", name: "A" }));
     writeFileSync(join(source, "notes.md"), "kept");
     const exported = await createWorkspaceBackup(source, { password: PASSWORD });
     const target = directory();
     const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
     const manifest = readJson(join(target, ".backups", staged.id, "staged", "manifest.json"));
     expect(manifest.entries.some((entry: { path: string }) => entry.path === "sync" || entry.path.startsWith("sync/"))).toBe(false);
+    expect(manifest.entries.some((entry: { path: string }) => entry.path.startsWith("account-sync"))).toBe(false);
     expect(manifest.entries.some((entry: { path: string }) => entry.path === "notes.md")).toBe(true);
   });
 
