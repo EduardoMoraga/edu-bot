@@ -40,7 +40,7 @@ import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts";
 import { sanitizeInput } from "./routine-input.ts";
 import { applyCheckResult, codedLine, keptRunOutput, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
 import { checkHold, CHECK_BOOT_HOLD_MS, type CheckHold } from "./routine-check-pacing.ts";
-import { resolveRoutineResultsThread, routineRunDefinition, type ResultsThreadAllocation } from "./routine-run-definition.ts"; import { runsHere } from "./routine-device.ts";
+import { resolveRoutineResultsThread, routineRunDefinition, type ResultsThreadAllocation } from "./routine-run-definition.ts"; import { runsHere, type RoutinePlacement } from "./routine-device.ts";
 
 export type { RoutineContextAttachment, RoutineIntervalWindow, RoutineRunStatus, RoutineRunTrigger };
 export { intervalHasRestrictions } from "./routine-intervals.ts";
@@ -52,7 +52,7 @@ export type RoutineRunOn = "maus" | "cloud";
 export type RoutineTarget = "bot" | "room-goal";
 export type RoutineGoalStatus = Exclude<GroupGoalRunStatus, "working">;
 
-export interface Routine extends RoutineTroubleCode {
+export interface Routine extends RoutineTroubleCode, RoutinePlacement {
   id: string;
   name: string;
   prompt: string;
@@ -85,7 +85,7 @@ export interface Routine extends RoutineTroubleCode {
   heldFor?: RoutineHoldCause;
   sourceThreadId?: string;
   resultsThreadId?: string;
-  installedPackage?: RoutinePackageStamp; /** The account sync device that runs it; the others only show it. */ runsOn?: string;
+  installedPackage?: RoutinePackageStamp;
   nextRunAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -455,7 +455,7 @@ export class RoutineManager {
   /** Routines an earlier version had switched off that this start turned back on, handed over once, for a line to their bots. */
   takeTurnedBackOn(): Routine[] { return this.turnedBackOn.splice(0).map(cloneRoutine); }
   /** Each routine with the next run it will really make: one whose runs are spaced out is not due for the occurrences it skips. */
-  private planned(routines: readonly Routine[]): Routine[] { return routines.filter(runsHere).map((routine) => routine.checks || runsOnce(routine.schedule) ? routine : afterRunSpacing(routine, this.runs, this.now(), nextOccurrence)); }
+  private planned(routines: readonly Routine[]): Routine[] { return routines.filter((routine) => runsHere(routine)).map((routine) => routine.checks || runsOnce(routine.schedule) ? routine : afterRunSpacing(routine, this.runs, this.now(), nextOccurrence)); }
   wakeHold(horizonMs = WAKE_HORIZON_MS) { return wakeHoldOf(this.planned(this.routines), this.runs, this.now(), horizonMs); }
   /** A Cloud home's sleep check (server/routine-due.ts). */
   hasActiveRuns(): boolean { return activeRunsOf(this.runs, this.now()); }
