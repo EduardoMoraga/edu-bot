@@ -74,6 +74,14 @@ const fileSchema = z.object({
   /** Security: MCP server name → the items whose `vault:<id>` that server may read. Written only when a bot's secretRef
    * is redeemed into the server (or a move carries the server), so a pointer planted in config.json reads nothing. */
   mcpKeys: z.record(z.string(), z.array(z.string().min(1))).optional(),
+  /** Account sync: the GitHub token (gone once GitHub refuses it), the account it signs in as (gone on disconnect), and the
+   * 32-byte sync key, kept on disconnect so connecting again needs no recovery phrase. */
+  accountSync: z.object({
+    token: z.string().min(1).optional(),
+    login: z.string().min(1).optional(),
+    userId: z.number().int().optional(),
+    key: z.string().regex(/^[0-9a-f]{64}$/u).optional(),
+  }).optional(),
 });
 
 const memberSecretsSchema = z.object({
@@ -83,6 +91,7 @@ const memberSecretsSchema = z.object({
 
 type DiskLogin = z.infer<typeof diskLoginSchema>;
 type DiskFile = z.infer<typeof fileSchema>;
+export type AccountSyncSecrets = NonNullable<DiskFile["accountSync"]>;
 
 /** One saved login with its secrets. Server-only: no route returns this. */
 export type StoredLogin = Omit<DiskLogin, "host" | "site" | "hosts" | "exactHost"> & LoginPlace;
@@ -535,9 +544,20 @@ export class VaultStore {
     this.write(Object.keys(grants).length ? { ...rest, onePasswordItemGrants: grants } : rest);
   }
 
+  accountSync(): AccountSyncSecrets | null {
+    return this.read().accountSync ?? null;
+  }
+
+  setAccountSync(secrets: AccountSyncSecrets | null): void {
+    const { accountSync: _previous, ...rest } = this.read();
+    this.write(secrets ? { ...rest, accountSync: secrets } : rest);
+  }
+
   secretValues(): string[] {
     const data = this.read();
     const raw = [
+      ...(data.accountSync?.token ? [data.accountSync.token] : []),
+      ...(data.accountSync?.key ? [data.accountSync.key] : []),
       ...data.logins.flatMap((login) => [login.password, ...(login.totp ? [login.totp.secret] : [])]),
       ...(data.onePassword ? [data.onePassword.token] : []),
       ...(data.bitwarden ? [data.bitwarden.clientSecret, data.bitwarden.password] : []),
