@@ -6,7 +6,7 @@ import {
 } from "./records.ts";
 import { keyFits, open, seal, sealKeycheck, type SyncKey } from "./seal.ts";
 import { SyncFolder, type DevicePolicy, type EntityState, type SyncNotice, type SyncState } from "./state.ts";
-import { FORMAT_FILE, KEYCHECK_FILE, layout, SYNC_FORMAT, type SyncFile, type SyncTransport } from "./transport.ts";
+import { FORMAT_FILE, KEYCHECK_FILE, layout, mapLimit, SYNC_FORMAT, type SyncFile, type SyncTransport } from "./transport.ts";
 
 export class WrongSyncKey extends Error {}
 export class SyncFormatTooNew extends Error {}
@@ -58,9 +58,12 @@ export interface SyncResult {
 
 interface Remote { device: string; newest: Hlc | null; records: SyncRecord[]; chunks: ChatChunk[] }
 
+/** The clear format file and the sealed keycheck: written once, by the computer that made the key. */
+export const rootFiles = (key: SyncKey): SyncFile[] => [{ path: FORMAT_FILE, bytes: encode(SYNC_FORMAT) }, { path: KEYCHECK_FILE, bytes: sealKeycheck(key, KEYCHECK_FILE) }];
+
 async function openSpace(transport: SyncTransport, key: SyncKey): Promise<SyncFile[]> {
   const format = await transport.read(FORMAT_FILE);
-  if (!format) return [{ path: FORMAT_FILE, bytes: encode(SYNC_FORMAT) }, { path: KEYCHECK_FILE, bytes: sealKeycheck(key, KEYCHECK_FILE) }];
+  if (!format) return rootFiles(key);
   let version: unknown;
   try { version = (JSON.parse(Buffer.from(format).toString("utf8")) as { version?: unknown }).version; } catch { throw new BadSyncFile(`${FORMAT_FILE} is not JSON.`); }
   if (version !== SYNC_FORMAT.version) throw new SyncFormatTooNew(`The synced data is format ${String(version)}; this Edu Bot reads format ${SYNC_FORMAT.version}. Update Edu Bot.`);
@@ -69,34 +72,46 @@ async function openSpace(transport: SyncTransport, key: SyncKey): Promise<SyncFi
   return [];
 }
 
+const READS_AT_ONCE = 8;
+
 async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, seen: SyncState["seen"]): Promise<Remote[]> {
   const devices = [...new Set((await transport.list()).flatMap((path) => { const device = layout.deviceOf(path); return device && device !== me ? [device] : []; }))].sort();
-  const remotes: Remote[] = [];
-  for (const device of devices) {
+  const manifests = await mapLimit(devices, READS_AT_ONCE, async (device) => {
     const path = layout.manifest(device);
     const sealed = await transport.read(path);
-    if (!sealed) continue;
+    if (!sealed) return null;
     const manifest = parseManifest(open(key, path, sealed), path);
     if (manifest.device !== device) throw new BadSyncFile(`${path} names another device.`);
+    return { path, manifest };
+  });
+  const remotes: Remote[] = [];
+  const wanted: Array<{ remote: Remote; path: string }> = [];
+  for (const { path, manifest } of manifests.filter((held) => held !== null)) {
+    const device = manifest.device;
     const remote: Remote = { device, newest: null, records: [], chunks: [] };
     for (const entry of manifest.entries) {
       remote.newest = laterHlc(remote.newest, entry.hlc);
       if (seen[device] && entry.hlc <= seen[device]!) continue;
-      const bytes = entry.path.startsWith(layout.folder(device)) ? await transport.read(entry.path) : null;
-      if (!bytes) throw new BadSyncFile(`${path} lists ${entry.path}, which is not in its folder.`);
-      const plain = open(key, entry.path, bytes);
-      if (entry.path.includes("/chats/")) {
-        const chunk = parseChunk(plain, entry.path);
-        if (chunk.device !== device || entry.path !== layout.chunk(device, chunk.threadId, chunk.seq)) throw new BadSyncFile(`${entry.path} is not where its device put it.`);
-        remote.chunks.push(chunk);
-      } else {
-        const record = parseRecord(plain, entry.path);
-        if (record.device !== device || entry.path !== layout.record(device, record.key)) throw new BadSyncFile(`${entry.path} is not where its device put it.`);
-        remote.records.push(record);
-      }
+      if (!entry.path.startsWith(layout.folder(device))) throw new BadSyncFile(`${path} lists ${entry.path}, which is not in its folder.`);
+      wanted.push({ remote, path: entry.path });
     }
     remotes.push(remote);
   }
+  const files = await mapLimit(wanted, READS_AT_ONCE, async ({ path }) => transport.read(path));
+  wanted.forEach(({ remote, path }, at) => {
+    const bytes = files[at];
+    if (!bytes) throw new BadSyncFile(`${layout.manifest(remote.device)} lists ${path}, which is not in its folder.`);
+    const plain = open(key, path, bytes);
+    if (path.includes("/chats/")) {
+      const chunk = parseChunk(plain, path);
+      if (chunk.device !== remote.device || path !== layout.chunk(remote.device, chunk.threadId, chunk.seq)) throw new BadSyncFile(`${path} is not where its device put it.`);
+      remote.chunks.push(chunk);
+    } else {
+      const record = parseRecord(plain, path);
+      if (record.device !== remote.device || path !== layout.record(remote.device, record.key)) throw new BadSyncFile(`${path} is not where its device put it.`);
+      remote.records.push(record);
+    }
+  });
   return remotes;
 }
 

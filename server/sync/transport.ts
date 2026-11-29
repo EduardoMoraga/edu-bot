@@ -29,6 +29,15 @@ export const layout = {
 
 export class TransportRefused extends Error {}
 
+/** `run` on every item, at most `limit` at once, with the results in the items' order. */
+export async function mapLimit<T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+  const worker = async () => { while (next < items.length) { const at = next++; results[at] = await run(items[at]!); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 export class MemorySpace {
   readonly files = new Map<string, Uint8Array>();
 
