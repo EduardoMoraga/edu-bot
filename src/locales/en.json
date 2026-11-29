@@ -11864,7 +11864,6 @@
   "accountSync.status.offline": "No connection since {when}",
   "accountSync.syncNow": "Sync now",
   "accountSync.syncing": "Syncing…",
-  "accountSync.keyNeededTitle": "The key is missing",
   "accountSync.keyNeededLine": "Another computer of yours already syncs. Type its recovery phrase, or ask that computer for the key.",
   "accountSync.phraseLabel": "Recovery phrase",
   "accountSync.usePhrase": "Use the phrase",

@@ -11864,7 +11864,6 @@
   "accountSync.status.offline": "Sem conexão desde {when}",
   "accountSync.syncNow": "Sincronizar agora",
   "accountSync.syncing": "Sincronizando…",
-  "accountSync.keyNeededTitle": "Falta a chave",
   "accountSync.keyNeededLine": "Outro computador seu já sincroniza. Digite a frase de recuperação dele ou peça a chave a ele.",
   "accountSync.phraseLabel": "Frase de recuperação",
   "accountSync.usePhrase": "Usar a frase",

@@ -180,7 +180,14 @@ function ConnectedRows({ view, setView, reread }: { view: AccountSyncView; setVi
   return (
     <>
       <SettingsRows>
-        <SettingRow title={t("accountSync.githubAccount")} subtitle={view.login}>{null}</SettingRow>
+        <SettingRow title={t("accountSync.githubAccount")} subtitle={view.login} message={leaving ? t("accountSync.disconnectLine") : undefined}>
+          {leaving
+            ? <span className="contents">
+              <button type="button" className="ui-button" onClick={() => setLeaving(false)} autoFocus>{t("accountSync.cancel")}</button>
+              <button type="button" data-danger="" className="ui-button" disabled={busy} onClick={() => { setLeaving(false); act("/disconnect"); }} data-account-sync-disconnect="">{t("accountSync.disconnect")}</button>
+            </span>
+            : <button type="button" data-danger="" className="settings-quiet cursor-pointer" onClick={() => setLeaving(true)}>{t("accountSync.disconnectShort")}</button>}
+        </SettingRow>
         <SettingRow title={t("accountSync.statusTitle")} subtitle={<span data-account-sync-status={view.status.state} aria-live="polite">{accountSyncStatusLine(view)}</span>}>
           {!keyNeeded && <button type="button" className="ui-button" disabled={busy} onClick={() => act("/sync-now")} data-account-sync-now="">{busy ? t("accountSync.syncing") : t("accountSync.syncNow")}</button>}
         </SettingRow>
@@ -215,16 +222,6 @@ function ConnectedRows({ view, setView, reread }: { view: AccountSyncView; setVi
           ))}
         </SettingsRows>
       )}
-      <SettingsRows>
-        <SettingRow title={t("accountSync.disconnect")} subtitle={leaving ? t("accountSync.disconnectLine") : undefined}>
-          {leaving
-            ? <span className="contents">
-              <button type="button" className="ui-button" onClick={() => setLeaving(false)} autoFocus>{t("accountSync.cancel")}</button>
-              <button type="button" data-danger="" className="ui-button" disabled={busy} onClick={() => { setLeaving(false); act("/disconnect"); }} data-account-sync-disconnect="">{t("accountSync.disconnect")}</button>
-            </span>
-            : <button type="button" data-danger="" className="settings-quiet cursor-pointer" onClick={() => setLeaving(true)}>{t("accountSync.disconnectShort")}</button>}
-        </SettingRow>
-      </SettingsRows>
       <ErrorLine text={problem} />
     </>
   );
@@ -257,7 +254,6 @@ function KeyNeeded({ view, setView, reread }: { view: AccountSyncView; setView: 
     <>
       <SettingsRows>
         <form className="flex flex-col gap-2 px-4 py-3" data-account-sync-key="" onSubmit={(event) => { event.preventDefault(); act(() => post<AccountSyncView>("/key", { phrase })); }}>
-          <div className="text-[14px] leading-5 text-ink">{t("accountSync.keyNeededTitle")}</div>
           <p className="text-[13px] leading-[18px] text-ink-secondary">{t("accountSync.keyNeededLine")}</p>
           <label className="mt-1 text-[13px] leading-[18px] text-ink" htmlFor="account-sync-phrase">{t("accountSync.phraseLabel")}</label>
           <input id="account-sync-phrase" autoComplete="off" spellCheck={false} dir="ltr" value={phrase} onChange={(event) => setPhrase(event.target.value)}
