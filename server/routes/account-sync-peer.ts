@@ -9,7 +9,7 @@ import { PEER_PATH, type AccountSync } from "../sync/account.ts";
 import { readAskerKey } from "../sync/key-handoff.ts";
 import type { TailnetTrust } from "../tailnet-trust.ts";
 
-const askSchema = z.object({ publicKey: z.string().max(64), userId: z.number().int().positive(), name: z.string().trim().min(1).max(60) }).strict();
+const askSchema = z.object({ publicKey: z.string().max(64), provider: z.enum(["google", "github"]), accountId: z.string().min(1).max(255), name: z.string().trim().min(1).max(60) }).strict();
 const collectSchema = z.object({ id: z.string().uuid() }).strict();
 
 export interface AccountSyncPeerDeps {
@@ -56,7 +56,7 @@ export function createAccountSyncPeerRoute(deps: AccountSyncPeerDeps) {
     }
     const parsed = askSchema.safeParse(body);
     const publicKey = parsed.success ? readAskerKey(parsed.data.publicKey) : null;
-    if (!parsed.success || !publicKey) return refuse(400, "bad-request", "send publicKey, userId and name");
+    if (!parsed.success || !publicKey) return refuse(400, "bad-request", "send publicKey, provider, accountId and name");
     const asked = deps.account.giver.ask(trust.node.stableId, { ...parsed.data, publicKey });
     if (!asked.ok) return refuse(409, asked.code, "this computer cannot give the sync key for that ask");
     json(res, 200, { id: asked.id, expiresAt: asked.expiresAt });

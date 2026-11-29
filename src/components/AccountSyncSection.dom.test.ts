@@ -22,17 +22,19 @@ vi.mock("@/state/store", () => ({
 }));
 vi.mock("@/state/store-select", () => ({ useStoreSelector: (pick: (state: unknown) => unknown) => pick({ bots: [{ id: "b1", name: "Ventas" }, { id: "b2", name: "Soporte" }] }) }));
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => "copied") }));
+vi.mock("@/lib/app-links", () => ({ openExternalLink: vi.fn(async () => {}) }));
 
 const { AccountSyncSection, accountSyncStatusLine } = await import("./AccountSyncSection");
 const { copyText } = await import("@/lib/copy-text");
+const { openExternalLink } = await import("@/lib/app-links");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
 
 const PHRASE = "MYXR-ZB09-TPCW-H4DK-93JP-PA3C-2ZND-Y1QX-7K3M-PA2B-K9WE-H4TT-9QZC-AB12";
-const base: AccountSyncView = { status: { state: "off" }, login: null, device: null, policy: { work: false, chatsFromHere: [] }, deviceSignIn: true, devices: [], notices: [], keyAsks: [], asking: null };
-const connected = (over: Partial<AccountSyncView> = {}): AccountSyncView => ({ ...base, status: { state: "ok", lastOkAt: Date.now() - 2 * 60_000 }, login: "edu", device: { id: "d-here", name: "omarchy" }, ...over });
+const base: AccountSyncView = { status: { state: "off" }, account: null, device: null, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true }, devices: [], notices: [], keyAsks: [], asking: null };
+const connected = (over: Partial<AccountSyncView> = {}): AccountSyncView => ({ ...base, status: { state: "ok", lastOkAt: Date.now() - 2 * 60_000 }, account: { provider: "github", label: "edu" }, device: { id: "d-here", name: "omarchy" }, ...over });
 
 const text = () => host.textContent ?? "";
 const button = (label: string) => [...host.querySelectorAll("button")].find((one) => one.textContent?.trim() === label)!;
@@ -60,9 +62,9 @@ afterEach(() => {
 
 describe("Cuenta: connecting", () => {
   it("says in one line that GitHub sign-in is not set up, offers a pasted token, and shows the phrase once, in groups", async () => {
-    await show({ ...base, deviceSignIn: false });
+    await show({ ...base, providers: { google: true, github: false } });
     expect(text()).toContain("Entrar con GitHub todavía no está configurado en este Edu Bot.");
-    expect(button("Conectar con GitHub")).toBeUndefined();
+    expect(button("Continuar con GitHub")).toBeUndefined();
     await act(async () => button("Pegar un token").click());
     const field = host.querySelector<HTMLInputElement>("#account-sync-token")!;
     expect(field.type).toBe("password");
@@ -91,12 +93,13 @@ describe("Cuenta: connecting", () => {
   it("shows GitHub's code big, with copy and the link, and asks again at the interval GitHub gives", async () => {
     vi.useFakeTimers();
     await show(base);
-    answer = (path) => (path.endsWith("/github/start") ? { userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: Date.now() + 900_000, interval: 5000 } : { state: "pending", interval: 10_000 });
-    await act(async () => button("Conectar con GitHub").click());
+    answer = (path) => (path.endsWith("/signin/start") ? { provider: "github", userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: Date.now() + 900_000, interval: 5000 } : { state: "pending", interval: 10_000 });
+    await act(async () => button("Continuar con GitHub").click());
     await flush();
     expect(host.querySelector("[data-account-sync-code]")?.textContent).toContain("ABCD-1234");
     expect(host.querySelector<HTMLAnchorElement>("[data-account-sync-code] a")!.href).toBe("https://github.com/login/device");
-    const polls = () => calls.filter((call) => call.path.endsWith("/github/poll")).length;
+    expect(calls.find((call) => call.path.endsWith("/signin/start"))?.body).toEqual({ provider: "github", language: "es" });
+    const polls = () => calls.filter((call) => call.path.endsWith("/signin/poll")).length;
     await act(async () => { vi.advanceTimersByTime(4999); });
     expect(polls()).toBe(0);
     await act(async () => { vi.advanceTimersByTime(1); });
@@ -111,6 +114,56 @@ describe("Cuenta: connecting", () => {
   });
 });
 
+describe("Cuenta: Google", () => {
+  it("offers Google first, then GitHub, and says in one line each one that is not set up", async () => {
+    await show(base);
+    expect([...host.querySelectorAll("[data-account-sync-connect]")].map((one) => one.textContent)).toEqual(["Continuar con Google", "Continuar con GitHub"]);
+    expect(button("Continuar con Google").className).toContain("ui-button-primary");
+    expect(text()).toContain("Una carpeta oculta en tu Google Drive que solo ve Edu Bot.");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await show({ ...base, providers: { google: false, github: false } });
+    expect(text()).toContain("Entrar con Google todavía no está configurado en este Edu Bot.");
+    expect(text()).toContain("Entrar con GitHub todavía no está configurado en este Edu Bot.");
+    expect(host.querySelector("[data-account-sync-connect]")).toBeNull();
+    expect(button("Pegar un token"), "GitHub keeps the pasted token").toBeDefined();
+  });
+
+  it("opens Google's page in the browser, says to finish there, and moves on by itself once Google sends it back", async () => {
+    vi.useFakeTimers();
+    await show(base);
+    const authUrl = "https://accounts.google.com/o/oauth2/v2/auth?client_id=edu";
+    answer = (path) => (path.endsWith("/signin/start") ? { provider: "google", authUrl, expiresAt: Date.now() + 300_000, interval: 1000 } : { state: "pending", interval: 1000 });
+    await act(async () => button("Continuar con Google").click());
+    await flush();
+    expect(calls.at(-1)).toEqual({ path: "/api/account-sync/signin/start", body: { provider: "google", language: "es" } });
+    expect(openExternalLink).toHaveBeenCalledWith(authUrl);
+    expect(host.querySelector("[data-account-sync-google]")?.textContent).toContain("Termina en tu navegador…");
+    expect(host.querySelector<HTMLAnchorElement>("[data-account-sync-google] a")!.href, "the link is shown too").toBe(authUrl);
+    expect(button("Continuar con GitHub").disabled).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await flush();
+    answer = () => ({ state: "connected", view: connected({ account: { provider: "google", label: "edu@gmail.com" } }), phrase: PHRASE });
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await flush();
+    expect(host.querySelector("[data-account-sync-phrase]")).not.toBeNull();
+    await act(async () => button("Ya la guardé").click());
+    expect(text()).toContain("Conectado con Google como edu@gmail.com");
+  });
+
+  it("stops waiting for Google on Cancelar", async () => {
+    await show(base);
+    answer = (path) => (path.endsWith("/signin/start") ? { provider: "google", authUrl: "https://accounts.google.com/o/oauth2/v2/auth", expiresAt: Date.now() + 300_000, interval: 60_000 } : base);
+    await act(async () => button("Continuar con Google").click());
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-account-sync-cancel]")!.click());
+    await flush();
+    expect(calls.at(-1)?.path).toBe("/api/account-sync/signin/cancel");
+    expect(host.querySelector("[data-account-sync-google]")).toBeNull();
+    expect(button("Continuar con Google").disabled).toBe(false);
+  });
+});
+
 describe("Cuenta: the status line, in the person's language", () => {
   it("says each state in Spanish, never the server's English", () => {
     const now = Date.now();
@@ -118,17 +171,18 @@ describe("Cuenta: the status line, in the person's language", () => {
     expect(accountSyncStatusLine(connected({ status: { state: "offline", since: new Date(2026, 10, 29, 14, 5).getTime() } }), now)).toMatch(/^Sin conexión desde 14:05/u);
     expect(accountSyncStatusLine(connected({ status: { state: "key-needed" } }), now)).toBe("Falta la llave");
     expect(accountSyncStatusLine(connected({ status: { state: "signed-out" } }), now)).toBe("Sesión de GitHub cerrada: vuelve a conectar");
+    expect(accountSyncStatusLine(connected({ status: { state: "signed-out" }, account: { provider: "google", label: "edu@gmail.com" } }), now)).toBe("Sesión de Google cerrada: vuelve a conectar");
     const error = accountSyncStatusLine(connected({ status: { state: "error", code: "rate-limited", message: "GitHub asked Edu Bot to wait before syncing again." } }), now);
     expect(error).toBe("GitHub pidió esperar. Edu Bot vuelve a sincronizar más tarde, solo.");
   });
 
   it("syncs now, and shows a refusal by its code in Spanish", async () => {
     await show(connected());
-    answer = () => { throw new ApiError("Connect with GitHub first.", 409, { error: "Connect with GitHub first.", code: "connect-first" }); };
+    answer = () => { throw new ApiError("Google cannot be reached from this computer.", 503, { error: "Google cannot be reached from this computer.", code: "offline" }); };
     await act(async () => button("Sincronizar ahora").click());
     await flush();
-    expect(host.querySelector("[data-account-sync-error]")?.textContent).toBe("Conecta con GitHub primero.");
-    expect(text()).not.toContain("Connect with GitHub first.");
+    expect(host.querySelector("[data-account-sync-error]")?.textContent, "the provider it is connected with").toBe("No se puede llegar a GitHub ahora. Edu Bot vuelve a intentarlo solo.");
+    expect(text()).not.toContain("cannot be reached");
   });
 });
 
@@ -196,6 +250,6 @@ describe("Cuenta: a work computer, notices and disconnecting", () => {
     await act(async () => host.querySelector<HTMLButtonElement>("[data-account-sync-disconnect]")!.click());
     await flush();
     expect(calls.at(-1)).toEqual({ path: "/api/account-sync/disconnect", body: {} });
-    expect(button("Conectar con GitHub")).toBeDefined();
+    expect(button("Continuar con GitHub")).toBeDefined();
   });
 });

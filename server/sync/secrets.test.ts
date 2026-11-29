@@ -5,7 +5,9 @@ import { afterEach, expect, it } from "vitest";
 
 import { syncSpace, type SyncDevice } from "../testing/sync-devices.ts";
 import { tailnetStatus, tailnetWhois } from "../testing/fake-tailscale.ts";
-import { gitHubWorld, type GitHubWorld } from "../testing/sync-github-devices.ts";
+import type { AccountSyncConnected } from "../../shared/account-sync.ts";
+import { FAKE_GOOGLE_CLIENT } from "../testing/fake-google.ts";
+import { accountWorld, type AccountWorld } from "../testing/sync-account-devices.ts";
 import { tailnetCallerTrusted } from "../tailnet-trust.ts";
 import { VaultStore } from "../vault-store.ts";
 import { parseRecoveryPhrase } from "./phrase.ts";
@@ -13,7 +15,7 @@ import { open } from "./seal.ts";
 import { FORMAT_FILE } from "./transport.ts";
 
 let world: ReturnType<typeof syncSpace> | null = null;
-let github: GitHubWorld | null = null;
+let github: AccountWorld | null = null;
 afterEach(async () => {
   world?.close();
   await github?.close();
@@ -71,7 +73,7 @@ it("never writes a key, token or saved login to the shared space or another devi
 });
 
 it("never puts the GitHub token or the sync key in a response, a log line, config.json or any written byte", async () => {
-  github = await gitHubWorld();
+  github = await accountWorld();
   github.fake.addUser("edu");
   const a = await github.device("A");
   const b = await github.device("B");
@@ -114,8 +116,58 @@ it("never puts the GitHub token or the sync key in a response, a log line, confi
   for (const [name, value] of Object.entries(secrets)) if (!name.startsWith("recovery phrase")) expect(phraseAnswer.includes(value), `${name} is in the phrase's answer`).toBe(false);
 });
 
+it("never puts Google's refresh token, an access token or the client secret in a response, a log line, config.json, a notice or any written byte", async () => {
+  github = await accountWorld();
+  const email = "edu@gmail.test";
+  github.google.addUser(email);
+  const a = await github.device("A");
+  const b = await github.device("B");
+  const started = await a.startGoogle();
+  const pages = [(await a.browser(started, email)).text];
+  const first = await a.ok<AccountSyncConnected>("POST", "/signin/poll", {});
+  const pageB = await b.startGoogle();
+  pages.push((await b.browser(pageB, email)).text);
+  await b.ok("POST", "/signin/poll", {});
+  await b.ok("POST", "/key", { phrase: first.phrase });
+  const bot = a.store.createBot({ name: "Con Google", soul: "SOUL-MARK.\n" });
+  a.store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "MESSAGE-MARK" });
+  for (const device of [a, b, a, b]) await device.sync();
+  a.store.patchBot(bot.id, { name: "Con Google A" });
+  b.store.patchBot(bot.id, { name: "Con Google B" });
+  for (const device of [b, a, b, a]) await device.sync();
+  github.google.expireAccessTokens();
+  await a.sync();
+  github.google.revoke(b.vault.accountSync()!.token!);
+  github.google.expireAccessTokens();
+  expect((await b.sync()).status.state).toBe("signed-out");
+  await a.ok("POST", "/disconnect", {});
+  for (const device of [a, b]) await device.ok("GET", "");
+
+  const issued = github.google.tokensIssued();
+  const secrets: Record<string, string> = Object.fromEntries([
+    ...issued.map((token, at) => [`${token.startsWith("1//") ? "refresh" : "access"} token ${at}`, token] as const),
+    ["client secret", FAKE_GOOGLE_CLIENT.secret],
+  ]);
+  expect(issued.filter((token) => token.startsWith("1//"))).toHaveLength(2);
+  expect(issued.filter((token) => token.startsWith("ya29.")), "two sign-ins and one refresh").toHaveLength(3);
+
+  const key = parseRecoveryPhrase(first.phrase!);
+  const drive = github.google.files(email);
+  const opened = drive.flatMap((file) => (file.name.startsWith("devices/") && !file.name.endsWith("/HEAD")) || file.name === "keycheck" ? [open(key, file.name, file.bytes)] : []);
+  expect(opened.map((bytes) => bytes.toString("latin1")).join("\n")).toContain("SOUL-MARK");
+  const written = [...drive.map((file) => file.bytes), ...opened, ...filesUnder(a.data), ...filesUnder(b.data)].map((bytes) => bytes.toString("latin1"));
+  expect(written.join("\n"), "a (desde X) notice was written").toContain("(desde");
+  const places: Record<string, string> = {
+    "a written byte": written.join("\n"), "a response": [...github.responses, ...pages].join("\n"), "a log line": github.logs.join("\n"),
+    "config.json": [a, b].map((device) => { try { return readFileSync(join(device.data, "config.json"), "utf8"); } catch { return ""; } }).join("\n"),
+  };
+  for (const [where, text] of Object.entries(places)) {
+    for (const [name, value] of Object.entries(secrets)) expect(text.includes(value), `${name} reached ${where}`).toBe(false);
+  }
+});
+
 it("never puts the sync key handed over Tailscale in a response other than its sealed blob, a log line, config.json, a notice or any written byte", async () => {
-  github = await gitHubWorld();
+  github = await accountWorld();
   github.fake.addUser("edu");
   const address = "100.100.2.2";
   const a = await github.device("A", { caller: () => tailnetCallerTrusted(JSON.stringify(tailnetStatus()), JSON.stringify(tailnetWhois({ address })), address) });

@@ -213,6 +213,11 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.OMB_TEST_GITHUB_ORIGIN = parentEnv.OMB_TEST_GITHUB_ORIGIN;
     if (parentEnv.OMB_GITHUB_CLIENT_ID) childEnv.OMB_GITHUB_CLIENT_ID = parentEnv.OMB_GITHUB_CLIENT_ID;
   }
+  // Nor the real Google: only a loopback fake (server/testing/fake-google.ts), with its client id and secret.
+  if (/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(parentEnv.OMB_TEST_GOOGLE_ORIGIN ?? "")) {
+    childEnv.OMB_TEST_GOOGLE_ORIGIN = parentEnv.OMB_TEST_GOOGLE_ORIGIN;
+    for (const key of ["OMB_GOOGLE_CLIENT_ID", "OMB_GOOGLE_CLIENT_SECRET"]) if (parentEnv[key]) childEnv[key] = parentEnv[key];
+  }
   // Where a test's other fixture answers for a tailnet name the scripted Tailscale lists.
   if (parentEnv.OMB_TEST_TAILNET_ORIGINS) childEnv.OMB_TEST_TAILNET_ORIGINS = parentEnv.OMB_TEST_TAILNET_ORIGINS;
   // The limits of a turn nobody is watching (server/host/unattended-turns.ts), brought within a test's reach.

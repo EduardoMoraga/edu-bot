@@ -4362,5 +4362,8 @@
   "settings.simple.themes.followPair": "Folgt deinem Computer: {light}, wenn es hell ist, {dark}, wenn es dunkel ist.",
   "remote.devices.retiredShort": "Ältere Telefon-App. Aktualisiere sie und öffne sie einmal in deinem WLAN.",
   "phone.pair.rowLine": "Installiere die Telefon-App aus dem App Store oder von Google Play, wo sie „{store}“ heißt, und kopple sie dann hier.",
-  "accountSync.title": "Deine Computer synchronisieren"
+  "accountSync.title": "Deine Computer synchronisieren",
+  "server.accountSync.googleDone": "Fertig. Geh zurück zu Edu Bot.",
+  "server.accountSync.googleDenied": "Google hat keinen Zugriff gegeben. Geh zurück zu Edu Bot, um es noch einmal zu versuchen.",
+  "server.accountSync.googleWrongPage": "Diese Seite gehört nicht zu der Anmeldung, die Edu Bot gestartet hat. Geh zurück zu Edu Bot und versuch es noch einmal."
 }
