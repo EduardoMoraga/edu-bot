@@ -4,12 +4,19 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { syncSpace, type SyncDevice } from "../testing/sync-devices.ts";
+import { gitHubWorld, type GitHubWorld } from "../testing/sync-github-devices.ts";
 import { VaultStore } from "../vault-store.ts";
+import { parseRecoveryPhrase } from "./phrase.ts";
 import { open } from "./seal.ts";
 import { FORMAT_FILE } from "./transport.ts";
 
-let world: ReturnType<typeof syncSpace>;
-afterEach(() => world.close());
+let world: ReturnType<typeof syncSpace> | null = null;
+let github: GitHubWorld | null = null;
+afterEach(async () => {
+  world?.close();
+  await github?.close();
+  world = github = null;
+});
 
 const fake = (where: string) => `sk-test-NEVER-SYNC-${where}-${randomBytes(6).toString("hex")}`;
 const json = (path: string, value: unknown) => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, JSON.stringify(value)); };
@@ -51,7 +58,7 @@ it("never writes a key, token or saved login to the shared space or another devi
 
   for (const device of [a, b, a, b]) await device.sync();
 
-  const shared = [...world.space.files].flatMap(([path, bytes]) => [Buffer.from(bytes), ...(path === FORMAT_FILE ? [] : [open(world.key, path, bytes)])]);
+  const shared = [...world!.space.files].flatMap(([path, bytes]) => [Buffer.from(bytes), ...(path === FORMAT_FILE ? [] : [open(world!.key, path, bytes)])]);
   const written = [...shared, ...filesUnder(join(a.data, "account-sync")), ...filesUnder(b.data)].map((bytes) => bytes.toString("latin1"));
   const everything = written.join("\n");
   expect(b.store.bot(bot.id)?.soul).toContain("SOUL-MARK");
@@ -59,4 +66,48 @@ it("never writes a key, token or saved login to the shared space or another devi
   expect(everything).toContain("MESSAGE-MARK");
   for (const [where, value] of Object.entries(secrets)) expect(everything.includes(value), `${where} reached a synced byte`).toBe(false);
   expect(everything).not.toContain("NEVER-SYNC");
+});
+
+it("never puts the GitHub token or the sync key in a response, a log line, config.json or any written byte", async () => {
+  github = await gitHubWorld();
+  github.fake.addUser("edu");
+  const a = await github.device("A");
+  const b = await github.device("B");
+  const first = await a.signIn("edu");
+  const phraseAnswers = github.responses.filter((body) => body.includes(first.phrase!)).length;
+  await b.signIn("edu");
+  await b.ok("POST", "/key", { phrase: first.phrase });
+  const bot = a.store.createBot({ name: "Con cuenta", soul: "SOUL-MARK.\n" });
+  a.store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "MESSAGE-MARK" });
+  for (const device of [a, b, a, b]) await device.sync();
+  github.fake.revoke(b.vault.accountSync()!.token!);
+  await b.sync();
+  await a.ok("POST", "/disconnect", {});
+  for (const device of [a, b]) await device.ok("GET", "");
+
+  const key = parseRecoveryPhrase(first.phrase!);
+  const forms = (value: Buffer) => [value.toString("hex"), value.toString("base64"), value.toString("base64url"), value.toString("latin1")];
+  const secrets: Record<string, string> = Object.fromEntries([
+    ...forms(key).map((form, at) => [`sync key form ${at}`, form] as const),
+    ["recovery phrase", first.phrase!], ["recovery phrase, bare", first.phrase!.replaceAll("-", "")],
+    ...github.fake.tokensIssued().map((token, at) => [`GitHub token ${at}`, token] as const),
+  ]);
+  expect(Object.keys(secrets).filter((name) => name.startsWith("GitHub token"))).toHaveLength(2);
+
+  const sealed = github.fake.blobs();
+  const opened = [...github.fake.files("edu", "edu-bot-sync")].flatMap(([path, bytes]) => (path.startsWith("devices/") || path === "keycheck" ? [open(key, path, bytes)] : []));
+  const written = [...sealed, ...opened, ...filesUnder(a.data), ...filesUnder(b.data)].map((bytes) => bytes.toString("latin1"));
+  expect(opened.map((bytes) => bytes.toString("latin1")).join("\n")).toContain("SOUL-MARK");
+  const answers = github.responses.filter((body) => !body.includes(first.phrase!));
+  expect(github.responses.length - answers.length, "the phrase is in the one answer that made the key").toBe(phraseAnswers);
+  expect(phraseAnswers).toBe(1);
+  const places: Record<string, string> = {
+    "a written byte": written.join("\n"), "a response": answers.join("\n"), "a log line": github.logs.join("\n"),
+    "config.json": [a, b].map((device) => { try { return readFileSync(join(device.data, "config.json"), "utf8"); } catch { return ""; } }).join("\n"),
+  };
+  for (const [where, text] of Object.entries(places)) {
+    for (const [name, value] of Object.entries(secrets)) expect(text.includes(value), `${name} reached ${where}`).toBe(false);
+  }
+  const phraseAnswer = github.responses.find((body) => body.includes(first.phrase!))!;
+  for (const [name, value] of Object.entries(secrets)) if (!name.startsWith("recovery phrase")) expect(phraseAnswer.includes(value), `${name} is in the phrase's answer`).toBe(false);
 });
