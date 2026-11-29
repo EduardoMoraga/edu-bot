@@ -276,6 +276,11 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   skills, rutinas, salas, memoria y chats; los cifra; los junta sin perder nada. Aún no usa GitHub ni tiene
   pantalla. Probado con 2 y 3 carpetas de datos de prueba: bots, chats, ediciones al mismo tiempo, borrados, FFM,
   rutas de Windows, rutinas, llave equivocada y que ninguna llave viaje.
+- [ ] **Sincronizar tu cuenta, PR 2 de 4: GitHub** (29-11; espera tu aprobación, va después del PR 1). Entra con
+  el código de GitHub o con un token pegado, crea el repo privado `edu-bot-sync`, sube y baja los cambios, y
+  sincroniza cada 5 minutos y al terminar cada respuesta. El primer computador recibe una frase de recuperación; los
+  otros la escriben una vez. Probado contra un GitHub falso, sin red. Falta tu paso: registrar la OAuth App "Edu Bot"
+  en GitHub (2 minutos). Sin pantalla todavía (PR 3).
 
 ## Cómo trabajamos
 
