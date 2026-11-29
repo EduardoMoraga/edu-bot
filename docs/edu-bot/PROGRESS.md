@@ -267,9 +267,22 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
     "Enciende Tailscale". Probado en el Mac mini (26-11): la app de Tailscale 1.102.3 entrega la lista sin
     pedir el CLI y no abre su ventana. Revisado por Grok: [informe](reports/2026-11-26-pr-71-grok.md).
   - [x] #80: versión 0.3.0. Tú la mergeaste; yo puse el tag y publiqué.
-- [ ] Después: tus equipos por Tailscale, PRs 2 a 4 (conectar solos, órdenes, herdr).
-  Tus equipos aparecen solos por Tailscale y puedes mandar órdenes de un
-  equipo a otro. Plan y estimación (unas 2 semanas, 4 PRs): [plan-tailnet-devices.md](plan-tailnet-devices.md).
+- [x] **v0.3.1 publicada** (29-11): https://github.com/EduardoMoraga/edu-bot/releases/tag/v0.3.1
+  Arregla lo del Mac mini con FFM: el bot pedía activar SSH y comandos de administrador.
+  - [x] #82: el bot nunca pide SSH, OpenSSH ni comandos de administrador. Un test lo bloquea.
+  - [x] #83: tus computadoras con la misma cuenta de Tailscale se conectan solas, sin enlace ni código. Las de
+    otra persona no entran.
+  - [x] #84: **Computadoras**, una lista con **Permitir siempre** en cada una. Presta solo la carpeta que tú
+    eliges (estilo EduBotPrueba), solo para leer. Nunca la terminal ni la pantalla; nunca C:\Cheil por defecto.
+  - [x] #85: versión 0.3.1. Tú mergeaste las 4; yo puse el tag y publiqué.
+  Revisé los 20 archivos con SHA256SUMS y las 3 firmas con la llave de la app. Probé la actualización en Linux
+  con la 0.3.0 publicada: pasa a la 0.3.1 en el mismo lugar. En el CI del release falló una vez un test lento
+  de macOS que ya estaba en la lista de inestables; lo corrí de nuevo y pasó.
+  - [ ] Falta: Edu Git prueba en el Mac mini. Aún no probé dos computadoras reales juntas.
+  - [ ] Falta: herdr en FFM. Pide la terminal sin límites, que llega a C:\Cheil. Propuesta: un permiso nuevo
+    "solo estos comandos".
+- [ ] Después: tus equipos por Tailscale, PRs de órdenes y herdr (conectar solos ya entró en la 0.3.1).
+  Puedes mandar órdenes de un equipo a otro. Plan: [plan-tailnet-devices.md](plan-tailnet-devices.md).
   Ya decidiste las 2 preguntas (25-11): sin clic de confirmación, y FFM también recibe órdenes.
 - [ ] Prueba con varios equipos: [multi-device-test.md](multi-device-test.md). Pendiente: se hace con tus manos
   en los equipos.
