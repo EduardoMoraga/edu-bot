@@ -286,6 +286,11 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   por Tailscale (tú dices que sí en el que la tiene), el estado, computadora del trabajo, chats por bot, avisos de
   copias y desconectar. En las rutinas, "Se ejecuta en". Probado con 3 servidores de prueba y un GitHub falso; las
   capturas están en `reports/sync-ui-shots/`.
+- [ ] **Sincronizar tu cuenta, PR 5: Google** (29-11; espera tu aprobación, va después del PR 3). "Continuar con
+  Google" primero y "Continuar con GitHub" después. Con Google, los datos cifrados van a una carpeta oculta de tu
+  Drive que solo ve Edu Bot. El navegador abre la página de Google y vuelve solo. Cambiar de Google a GitHub (o al
+  revés) empieza de nuevo y no borra nada tuyo. Probado contra un Google falso, sin red: 2 y 3 computadores, un corte
+  a mitad de una subida, y 2 computadores que se conectan a la vez. Falta tu paso: registrar el cliente de Google.
 
 ## Cómo trabajamos
 
