@@ -191,6 +191,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     synonyms: ["computer", "computers", "laptop", "desktop", "mac", "pc", "share", "tailnet", "connect to a server"] },
   { id: "my-computers", page: "phone", anchor: "my-computers", labelKey: "computers.title", when: hereOnly, topFor: ["my computers", "mis equipos", "computadoras", "always allow", "permitir siempre"],
     synonyms: ["computers", "devices", "tailscale", "tailnet", "which computers", "allow a computer"] },
+  { id: "account-sync", page: "account", anchor: "account-sync", labelKey: "accountSync.title", when: hereOnly, topFor: ["sync", "sync my computers", "sincronizar", "github", "recovery phrase"],
+    synonyms: ["sync", "github", "same bots", "other computer", "work computer", "recovery phrase", "sync key"] },
   { id: "tailscale", page: "phone", anchor: "reach", labelKey: "devices.moreWays", sectionKey: "phone.reach.title", when: hereOnly, advanced: true, synonyms: ["tailscale", "https", "tailnet"] },
   { id: "domain", page: "overview", anchor: "address", labelKey: "settings.overview.address", advanced: true, when: (ctx) => !ctx.here && !ctx.client, synonyms: ["domain", "dns", "https", "custom domain"] },
   { id: "sidebar-color", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarColor", sectionKey: "settings.overview.sidebar", synonyms: ["color", "colour", "tint", "cloud color"] },

@@ -1,6 +1,6 @@
-export function localizedRelativeTime(at: number, locale: string, now = Date.now()): string {
+export function localizedRelativeTime(at: number, locale: string, now = Date.now(), style: Intl.RelativeTimeFormatStyle = "long"): string {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
-  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style });
   if (seconds < 45) return formatter.format(0, "second");
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return formatter.format(-minutes, "minute");
