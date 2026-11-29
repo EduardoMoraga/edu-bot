@@ -241,7 +241,7 @@ describe("account sync between data folders", () => {
 });
 
 describe("the data format", () => {
-  it("stays the one 0.3.1 reads, so a 0.3.1 server opens a synced data folder", async () => {
+  it("stays the one the last release reads, so that release opens a synced data folder", async () => {
     const released = JSON.parse(readFileSync(join(import.meta.dirname, "..", "data-format-released.json"), "utf8")) as ReleasedDataFormat;
     const [a, b] = await devices("A", "B");
     stampDataFormat(b.data, released.version, released);

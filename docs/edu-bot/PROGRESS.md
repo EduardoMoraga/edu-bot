@@ -286,6 +286,12 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   por Tailscale (tú dices que sí en el que la tiene), el estado, computadora del trabajo, chats por bot, avisos de
   copias y desconectar. En las rutinas, "Se ejecuta en". Probado con 3 servidores de prueba y un GitHub falso; las
   capturas están en `reports/sync-ui-shots/`.
+- [ ] **Sincronizar tu cuenta, PR 4 de 4: versión 0.4.0** (29-11; espera tu aprobación, va después del PR 3).
+  Sube la versión a 0.4.0 y agrega la guía [account-sync.md](account-sync.md): conectar, la frase, pedir la llave
+  por Tailscale, qué se sincroniza y qué no, computadora del trabajo, "Se ejecuta en" y desconectar. El README, la
+  página de red y la de datos dicen que la sincronización usa tu repo privado de GitHub, cifrado. Después de
+  fusionarlo: etiqueta v0.4.0, compilación firmada, revisión de archivos y prueba de actualización desde 0.3.1, como
+  en 0.3.1. Sin la OAuth App, "Conectar con GitHub" dice que falta configurarlo y ofrece pegar un token.
 
 ## Cómo trabajamos
 

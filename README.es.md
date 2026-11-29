@@ -182,6 +182,8 @@ Al iniciar, Edu Bot consulta unas listas públicas de modelos y de versiones. Un
 
 Los chats, los bots y los ajustes quedan en `~/.edubot`, en este computador. Mira [dónde viven los archivos](docs/edu-bot/data.md).
 
+Si activas la [sincronización de tu cuenta](docs/edu-bot/account-sync.md), tus bots, chats y memoria también van a un repositorio privado tuyo en GitHub, cifrados antes en este computador. Las llaves de API y las contraseñas nunca salen de él.
+
 ## Compilar desde el código
 
 Necesitas Node.js 24 o más nuevo, y pnpm 10.33.0. Los dos están en `package.json`.
