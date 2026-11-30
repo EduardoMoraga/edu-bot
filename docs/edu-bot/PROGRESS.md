@@ -291,6 +291,12 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   Drive que solo ve Edu Bot. El navegador abre la página de Google y vuelve solo. Cambiar de Google a GitHub (o al
   revés) empieza de nuevo y no borra nada tuyo. Probado contra un Google falso, sin red: 2 y 3 computadores, un corte
   a mitad de una subida, y 2 computadores que se conectan a la vez. Falta tu paso: registrar el cliente de Google.
+- [ ] **Sincronizar tu cuenta: versión 0.4.0** (29-11; espera tu aprobación, va después del PR 5).
+  Sube la versión a 0.4.0 y agrega la guía [account-sync.md](account-sync.md): conectar, la frase, pedir la llave
+  por Tailscale, qué se sincroniza y qué no, computadora del trabajo, "Se ejecuta en" y desconectar. El README, la
+  página de red y la de datos dicen que la sincronización usa tu Google Drive o tu repo privado de GitHub, cifrado.
+  Después de fusionarlo: etiqueta v0.4.0, compilación firmada, revisión de archivos y prueba de actualización desde
+  0.3.1, como en 0.3.1. Sin los registros de Google y GitHub, cada botón dice que falta configurarlo.
 
 ## Cómo trabajamos
 

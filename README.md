@@ -182,6 +182,8 @@ At start, Edu Bot looks up a few public model and version lists. An engine you a
 
 Chats, bots, and settings stay in `~/.edubot` on this computer. See [where the files live](docs/edu-bot/data.md).
 
+If you turn on [account sync](docs/edu-bot/account-sync.md), your bots, chats and memory also go to a hidden folder in your Google Drive or a private GitHub repository of yours, encrypted on this computer first. API keys and passwords never leave it.
+
 ## Build from source
 
 You need Node.js 24 or newer and pnpm 10.33.0. `package.json` names both.

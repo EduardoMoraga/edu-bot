@@ -4,8 +4,8 @@ import type { AccountSyncSignIn } from "../../shared/account-sync.ts";
 import { GITHUB, gitHubApi, gitHubError, gitHubTransport, gitHubUser, openSyncRepo, type GitHubHosts } from "./github.ts";
 import type { ProviderSignIn, SignInPoll, SyncProvider } from "./provider.ts";
 
-/** The public client id of the "Edu Bot" OAuth App with device flow on. Empty until that app is registered. */
-const EDU_BOT_GITHUB_CLIENT_ID = "";
+/** The public client id of the "Edu Bot" OAuth App, with device flow on and no client secret. */
+const EDU_BOT_GITHUB_CLIENT_ID = "Ov23lizHmDQw8KU6Am6Q";
 
 export const gitHubClientId = (): string => process.env.OMB_GITHUB_CLIENT_ID?.trim() || EDU_BOT_GITHUB_CLIENT_ID;
 
