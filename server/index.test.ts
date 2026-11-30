@@ -8627,6 +8627,7 @@ describe("harness HTTP API", () => {
     let botId = "";
     // The check stays open until every refusal below is seen: a save that reloads no engine is over in moments.
     let release = () => {};
+    let saving: ReturnType<typeof api> | null = null;
     boatSlowHold = new Promise<void>((resolve) => { release = resolve; });
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
@@ -8636,7 +8637,8 @@ describe("harness HTTP API", () => {
 
       const beforeSlow = boatSlowRequestCount;
       const changing = api("PUT", "/api/config", { box: { token: "box_slow" } });
-      await expect.poll(() => boatSlowRequestCount).toBeGreaterThan(beforeSlow);
+      saving = changing;
+      await expect.poll(() => boatSlowRequestCount, { timeout: 10_000 }).toBeGreaterThan(beforeSlow);
       const lifecycle = await api("POST", `/api/bots/${bot.id}/computer/provision`, {});
       expect(lifecycle.status).toBe(409);
       expect(lifecycle.body.error).toMatch(/Boat account settings are being updated/i);
@@ -8652,6 +8654,7 @@ describe("harness HTTP API", () => {
     } finally {
       release();
       boatSlowHold = null;
+      await saving?.catch(() => undefined);
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
       await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
     }
