@@ -159,6 +159,7 @@ jobs:
       - name: Package both architectures
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          EDU_BOT_GOOGLE_CLIENT_SECRET: ${{ secrets.EDU_BOT_GOOGLE_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           if [ "${{ steps.sign.outputs.sign }}" = "true" ]; then
@@ -363,6 +364,7 @@ jobs:
       - name: Package Windows x64
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          EDU_BOT_GOOGLE_CLIENT_SECRET: ${{ secrets.EDU_BOT_GOOGLE_CLIENT_SECRET }}
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -495,6 +497,7 @@ jobs:
       - name: Package Linux x64
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          EDU_BOT_GOOGLE_CLIENT_SECRET: ${{ secrets.EDU_BOT_GOOGLE_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           pnpm package:linux

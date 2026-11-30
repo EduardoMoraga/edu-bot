@@ -1,17 +1,25 @@
 # Account sync: your bots on every computer of yours
 
 Account sync keeps your bots, chats, memory, skills and routines the same on each of your computers. It works
-through a private GitHub repository of yours, named `edu-bot-sync`. Every file in it except one small format marker
-is encrypted on your computer before it leaves, so GitHub only ever holds ciphertext.
+through an account you already have, which is also where the data is kept:
+
+- **Google:** a hidden Edu Bot folder in your Google Drive. See [Account sync with Google](account-sync-google.md).
+- **GitHub:** a private repository of yours, named `edu-bot-sync`.
+
+Every file there except a small format marker (and, on Google, each computer's file list) is encrypted on your
+computer before it leaves, so Google or GitHub only ever holds ciphertext. One computer uses one of them at a time.
 
 It is off until you connect. An Edu Bot that never connects behaves exactly as before.
 
 ## Connect the first computer
 
 1. Open **Settings → Your account → Sync your computers**. It only shows in this computer's own desktop window.
-2. Press **Connect with GitHub**, then type the code on the GitHub page it opens.
-   - If that button says sign-in with GitHub isn't set up yet, use **Paste a token** instead (see below).
-3. Edu Bot finds or creates the private repository `edu-bot-sync`. It refuses a repository that is public.
+2. Press **Continue with Google** and sign in on the page your browser opens, or press **Continue with GitHub** and
+   type the code on the GitHub page it opens.
+   - If a button says sign-in isn't set up yet, use the other one. For GitHub you can also use **Paste a token**
+     (see below).
+3. On Google, Edu Bot uses its hidden folder in your Drive. On GitHub, it finds or creates the private repository
+   `edu-bot-sync`, and it refuses a repository that is public.
 4. It shows your **recovery phrase** once: 14 groups of 4 letters and digits. Keep it somewhere safe and press
    **I saved it**. It is never shown again.
 
@@ -31,13 +39,13 @@ Paste it under **Paste a token**.
 
 ## Connect another computer
 
-Connect it with the same GitHub account. It sees that the repository already has data and says **The key is
+Connect it with the same Google or GitHub account. It sees that the repository already has data and says **The key is
 missing**. You can give it the key in two ways:
 
 - type the recovery phrase (case, spaces and dashes don't matter, and a typo is caught);
 - or press **Ask ‹computer› for it**, then say **Give the key** on that computer. This needs both computers on
-  your own Tailscale network, the same Tailscale login, and **Your other computers** turned on in the computer that
-  gives the key. The key travels encrypted to a one-time key of the asking computer, and an ask expires after
+  your own Tailscale network, the same Tailscale login, the same Google or GitHub account, and **Your other
+  computers** turned on in the computer that gives the key. The key travels encrypted to a one-time key of the asking computer, and an ask expires after
   5 minutes.
 
 ## What syncs
@@ -74,26 +82,28 @@ other computers, but it only sends bot definitions. To send one bot's chats from
 
 ## Disconnect
 
-**Disconnect** removes the GitHub sign-in from this computer. Your bots, chats and everything else stay here, and
-the key stays sealed in this computer's vault, so connecting again needs no phrase. Connecting to a different GitHub
-account starts over: the old key and sync records are dropped, and the first sync uploads everything to the new
-repository.
+**Disconnect** removes the Google or GitHub sign-in from this computer. Your bots, chats and everything else stay here, and
+the key stays sealed in this computer's vault, so connecting again needs no phrase. Connecting to a different account, or
+switching between Google and GitHub, starts over: the old key and sync records are dropped, and the first sync
+uploads everything to the new place. The old copy stays until you delete it (see [Account sync with
+Google](account-sync-google.md#switch-between-google-and-github)).
 
 ## Where it lives
 
-- The token and the key are kept in Edu Bot's vault on each computer. They are never in `config.json`, a backup, a
+- The sign-in (GitHub's token or Google's refresh token) and the key are kept in Edu Bot's vault on each computer. They are never in `config.json`, a backup, a
   log or a reply.
 - The sync records are in the `account-sync/` folder of the data folder (`~/.edubot`). Backups leave it out.
-- On GitHub: `format.json` (not secret: the format version), `keycheck`, and `devices/‹computer›/…`. Each computer
-  writes only its own folder.
+- On Google or GitHub: `format.json` (not secret: the format version), `keycheck`, and `devices/‹computer›/…`.
+  Each computer writes only its own folder.
 
 ## If you lose the recovery phrase
 
 Every computer keeps its full local copy, so nothing on your computers is lost. A new computer can still get the key
 from one of yours with **Ask ‹computer› for it**. If no computer of yours with the key is left, the repository copy
-can't be read: delete the repository on GitHub and connect again to start a new one.
+can't be read: delete the Drive app data or the GitHub repository, and connect again to start a new one.
 
 ## Network
 
-Account sync talks to `github.com` (sign-in) and `api.github.com` (the repository), and to your own computers over
-Tailscale for the key. See [Network](network.md).
+With Google, account sync talks to `accounts.google.com` (sign-in, in your browser), `oauth2.googleapis.com` and
+`www.googleapis.com` (Drive). With GitHub, it talks to `github.com` (sign-in) and `api.github.com` (the repository).
+It talks to your own computers over Tailscale for the key. See [Network](network.md).

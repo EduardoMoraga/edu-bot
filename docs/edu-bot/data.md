@@ -6,7 +6,7 @@ the same machine without sharing data, settings or links.
 | What | Where |
 | --- | --- |
 | Workspace data (bots, chats, settings, `config.json`) | `~/.edubot`, or the folder `OMB_DATA_DIR` names |
-| [Account sync](account-sync.md) records (no keys; left out of backups) | `account-sync/` inside the data folder |
+| [Account sync](account-sync.md) records (no keys; left out of backups). The data itself goes to your Google Drive or GitHub, encrypted | `account-sync/` inside the data folder |
 | Phone and device pairing state | `~/.edubot-companion` (`OMB_COMPANION_DIR` overrides it) |
 | Another local workspace you add | `~/.edubot-<name>` |
 | A bot's short-lived private secrets | `.edubot-secrets` inside that bot's workspace |

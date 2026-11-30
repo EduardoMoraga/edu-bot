@@ -88,6 +88,7 @@ Claude: Edu Bot never reads Claude Code's tokens and does not call Anthropic's u
 | ElevenLabs, Fish Audio, other voice services | Speech | Only when you turn on that voice engine with your key |
 | `extensions.duckdb.org` | DuckDB extensions | When a data tool needs one |
 | `docs.google.com` | A Google Sheet's CSV export | When you give a data tool a Google Sheets link |
+| `accounts.google.com` (in your browser), `oauth2.googleapis.com`, `www.googleapis.com` | [Account sync with Google](account-sync-google.md): Google sign-in, then the hidden Edu Bot folder in your Drive. Every file except the format and each computer's file list is encrypted before it is sent | Only after you connect with Google in Settings → Your account; then every 5 minutes and after each bot answer |
 | `github.com` (`/login/device`, `/login/oauth`), `api.github.com` | [Account sync](account-sync.md): GitHub sign-in, then your private `edu-bot-sync` repository. Every file except `format.json` is encrypted before it is sent | Only after you connect in Settings → Your account; then every 5 minutes and after each bot answer |
 | Your own computers, over Tailscale | The account sync key, sealed to the asking computer, after you say yes | Only when a new computer asks for the key and you press Give the key |
 

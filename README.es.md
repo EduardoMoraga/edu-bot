@@ -182,7 +182,7 @@ Al iniciar, Edu Bot consulta unas listas públicas de modelos y de versiones. Un
 
 Los chats, los bots y los ajustes quedan en `~/.edubot`, en este computador. Mira [dónde viven los archivos](docs/edu-bot/data.md).
 
-Si activas la [sincronización de tu cuenta](docs/edu-bot/account-sync.md), tus bots, chats y memoria también van a un repositorio privado tuyo en GitHub, cifrados antes en este computador. Las llaves de API y las contraseñas nunca salen de él.
+Si activas la [sincronización de tu cuenta](docs/edu-bot/account-sync.md), tus bots, chats y memoria también van a una carpeta oculta de tu Google Drive o a un repositorio privado tuyo en GitHub, cifrados antes en este computador. Las llaves de API y las contraseñas nunca salen de él.
 
 ## Compilar desde el código
 

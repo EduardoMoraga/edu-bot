@@ -2,13 +2,13 @@ import { afterEach, expect, it } from "vitest";
 
 import type { AccountSyncHandoffCheck, AccountSyncHandoffComputers, AccountSyncView } from "../../shared/account-sync.ts";
 import { tailnetStatus, tailnetWhois } from "../testing/fake-tailscale.ts";
-import { gitHubWorld, type GitHubDevice, type GitHubWorld } from "../testing/sync-github-devices.ts";
+import { accountWorld, type AccountDevice, type AccountWorld } from "../testing/sync-account-devices.ts";
 import { tailnetCallerTrusted } from "../tailnet-trust.ts";
 import { HANDOFF_TTL_MS } from "./key-handoff.ts";
 import { recoveryPhrase } from "./phrase.ts";
 import { newSyncKey } from "./seal.ts";
 
-let world: GitHubWorld;
+let world: AccountWorld;
 afterEach(async () => { await world.close(); });
 
 const LOGIN = "edu";
@@ -18,7 +18,7 @@ const stranger = () => tailnetCallerTrusted(JSON.stringify(tailnetStatus()), JSO
 
 /** A holds the key; B signed in to the same GitHub account and finds A on Tailscale. */
 async function pair(options: { caller?: typeof trusted; askerLogin?: string } = {}) {
-  world = await gitHubWorld();
+  world = await accountWorld();
   world.fake.addUser(LOGIN);
   const a = await world.device("MacBook", { caller: options.caller ?? trusted });
   const first = await a.signIn(LOGIN);
@@ -32,9 +32,9 @@ async function pair(options: { caller?: typeof trusted; askerLogin?: string } = 
   return { a, b, phrase: first.phrase! };
 }
 
-const ask = (b: GitHubDevice) => b.ok<AccountSyncView>("POST", "/handoff/ask", { computer: "macbook.tail1234.ts.net" });
-const check = (b: GitHubDevice) => b.ok<AccountSyncHandoffCheck>("POST", "/handoff/check", {});
-const pending = async (a: GitHubDevice) => (await a.ok("GET", "")).keyAsks;
+const ask = (b: AccountDevice) => b.ok<AccountSyncView>("POST", "/handoff/ask", { computer: "macbook.tail1234.ts.net" });
+const check = (b: AccountDevice) => b.ok<AccountSyncHandoffCheck>("POST", "/handoff/check", {});
+const pending = async (a: AccountDevice) => (await a.ok("GET", "")).keyAsks;
 
 it("gives the key to the person's other computer once they say yes on the computer that holds it", async () => {
   const { a, b, phrase } = await pair();
@@ -91,6 +91,20 @@ it("lets an unanswered ask expire after five minutes on both computers", async (
 
 it("refuses a computer signed in to another GitHub account", async () => {
   const { a, b } = await pair({ askerLogin: "someone-else" });
+  expect((await b.call("POST", "/handoff/ask", { computer: "macbook.tail1234.ts.net" })).body).toMatchObject({ code: "handoff-other-account" });
+  expect(await pending(a)).toEqual([]);
+});
+
+it("refuses a computer signed in with Google when the one asked syncs with GitHub, even under the same account id", async () => {
+  world = await accountWorld();
+  world.fake.addUser(LOGIN);
+  world.google.addUser("edu@gmail.test");
+  const a = await world.device("MacBook", { caller: trusted });
+  await a.signIn(LOGIN);
+  await (await world.device("Primero")).signInWithGoogle("edu@gmail.test");
+  const b = await world.device("Omarchy", { tailnetPeers: async () => [{ id: "macbook.tail1234.ts.net", name: "MacBook", address: a.origin }] });
+  expect((await b.signInWithGoogle("edu@gmail.test")).view.status).toEqual({ state: "key-needed" });
+  b.vault.setAccountSync({ ...b.vault.accountSync()!, accountId: a.vault.accountSync()!.accountId });
   expect((await b.call("POST", "/handoff/ask", { computer: "macbook.tail1234.ts.net" })).body).toMatchObject({ code: "handoff-other-account" });
   expect(await pending(a)).toEqual([]);
 });

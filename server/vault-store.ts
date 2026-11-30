@@ -74,12 +74,14 @@ const fileSchema = z.object({
   /** Security: MCP server name → the items whose `vault:<id>` that server may read. Written only when a bot's secretRef
    * is redeemed into the server (or a move carries the server), so a pointer planted in config.json reads nothing. */
   mcpKeys: z.record(z.string(), z.array(z.string().min(1))).optional(),
-  /** Account sync: the GitHub token (gone once GitHub refuses it), the account it signs in as (gone on disconnect), and the
-   * 32-byte sync key, kept on disconnect so connecting again needs no recovery phrase. */
+  /** Account sync: the provider and its secret (GitHub's token, Google's refresh token; gone once the provider refuses
+   * it), the account's label (gone on disconnect), and the 32-byte sync key with the account id it opens, kept on
+   * disconnect so connecting again to the same account needs no recovery phrase. */
   accountSync: z.object({
+    provider: z.enum(["google", "github"]).default("github"),
     token: z.string().min(1).optional(),
-    login: z.string().min(1).optional(),
-    userId: z.number().int().optional(),
+    label: z.string().min(1).optional(),
+    accountId: z.string().min(1).optional(),
     key: z.string().regex(/^[0-9a-f]{64}$/u).optional(),
   }).optional(),
 });

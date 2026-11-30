@@ -19,7 +19,7 @@ const { runsElsewhereLine, syncPlaces, useRunsOnChoice } = await import("./Routi
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
-const synced: AccountSyncView = { status: { state: "ok", lastOkAt: 1 }, login: "edu", device: { id: "d-here", name: "omarchy" }, policy: { work: false, chatsFromHere: [] }, deviceSignIn: true,
+const synced: AccountSyncView = { status: { state: "ok", lastOkAt: 1 }, account: { provider: "github", label: "edu" }, device: { id: "d-here", name: "omarchy" }, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true },
   devices: [{ id: "d-mac", name: "MacBook" }], notices: [], keyAsks: [], asking: null };
 
 beforeEach(() => {

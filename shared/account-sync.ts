@@ -1,21 +1,26 @@
 /**
- * Account sync: this computer's bots, chats, memory, skills and routines meet the person's other computers in a private
- * GitHub repo, every file sealed with a sync key that only their computers hold. Served by /api/account-sync on the
- * person's own computer, to its owner only. No answer ever carries the GitHub token or the sync key, except the
- * recovery phrase in the one answer that made the key.
+ * Account sync: this computer's bots, chats, memory, skills and routines meet the person's other computers in the account
+ * they sign in with (a hidden app folder in their Google Drive, or a private GitHub repo), every file sealed with a sync
+ * key that only their computers hold. Served by /api/account-sync on the person's own computer, to its owner only. No
+ * answer ever carries a provider token or the sync key, except the recovery phrase in the one answer that made the key.
  */
+
+/** Where the synced data lives, and the account that signs in to it. One per install. */
+export type AccountSyncProvider = "google" | "github";
+/** Each provider's name as people read it, the same in every language. */
+export const ACCOUNT_SYNC_PROVIDER_NAMES: Record<AccountSyncProvider, string> = { google: "Google", github: "GitHub" };
 
 /** Where account sync stands on this computer. */
 export type AccountSyncStatus =
   /** Not connected: never, or disconnected. Nothing syncs. */
   | { state: "off" }
-  /** GitHub no longer accepts the saved sign-in. Nothing syncs until the person connects again; local data is kept. */
+  /** The provider no longer accepts the saved sign-in. Nothing syncs until the person connects again; local data is kept. */
   | { state: "signed-out" }
   /** Connected, and another computer made the synced data: enter its recovery phrase. */
   | { state: "key-needed" }
   /** Connected. `lastOkAt` is when a sync last finished here, null before the first one since Edu Bot started. */
   | { state: "ok"; lastOkAt: number | null }
-  /** GitHub could not be reached since `since`; it tries again by itself. */
+  /** The provider could not be reached since `since`; it tries again by itself. */
   | { state: "offline"; since: number }
   /** The last sync stopped; `message` is one plain English line, and `code` says which. It tries again by itself. */
   | { state: "error"; code: AccountSyncErrorCode; message: string };
@@ -38,6 +43,7 @@ export type AccountSyncErrorCode =
   | "rate-limited"
   | "signed-out"
   | "github-refused"
+  | "google-refused"
   | "repo-public"
   | "format-too-new"
   | "bad-data"
@@ -64,13 +70,13 @@ export interface AccountSyncPolicy { work: boolean; chatsFromHere: string[] }
 /** GET /api/account-sync, and the answer of every POST under it. */
 export interface AccountSyncView {
   status: AccountSyncStatus;
-  /** The GitHub account it signs in as; null when off. */
-  login: string | null;
+  /** The account it signs in as: the email for Google, the login for GitHub. Null when off. */
+  account: { provider: AccountSyncProvider; label: string } | null;
   /** This computer as the other computers see it; null before it first connected. */
   device: { id: string; name: string } | null;
   policy: AccountSyncPolicy;
-  /** Sign-in with GitHub's device code works in this build. When false, only a pasted token connects. */
-  deviceSignIn: boolean;
+  /** The sign-ins this build has an app registered for. GitHub without one still connects with a pasted token. */
+  providers: Record<AccountSyncProvider, boolean>;
   /** The other computers that sync with this one, as their last sync named them. */
   devices: Array<{ id: string; name: string }>;
   notices: AccountSyncNotice[];
@@ -80,23 +86,25 @@ export interface AccountSyncView {
   asking: { name: string; expiresAt: number } | null;
 }
 
-/** POST /api/account-sync/github/start: the code the person types at `verificationUri`. */
-export interface AccountSyncDeviceCode {
-  userCode: string;
-  verificationUri: string;
-  expiresAt: number;
-  /** Milliseconds to wait between polls. */
-  interval: number;
-}
+/** POST /api/account-sync/signin/start. `language`: the app's language, for the page Google's sign-in comes back to. */
+export interface AccountSyncSignInRequest { provider: AccountSyncProvider; language?: string }
 
-/** POST /api/account-sync/github/poll. */
+/** The answer to POST /api/account-sync/signin/start. Poll /signin/poll every `interval` milliseconds until `expiresAt`;
+ * POST /signin/cancel stops it. */
+export type AccountSyncSignIn =
+  /** The code the person types at `verificationUri`. */
+  | { provider: "github"; userCode: string; verificationUri: string; expiresAt: number; interval: number }
+  /** Google's sign-in page, opened in the system browser; it comes back to this computer by itself. */
+  | { provider: "google"; authUrl: string; expiresAt: number; interval: number };
+
+/** POST /api/account-sync/signin/poll. */
 export type AccountSyncPoll =
   | { state: "pending"; interval: number }
   | { state: "expired" }
   | { state: "denied" }
   | AccountSyncConnected;
 
-/** The answer once GitHub signed this computer in, from a poll or POST /api/account-sync/token. */
+/** The answer once the provider signed this computer in, from a poll or POST /api/account-sync/token. */
 export interface AccountSyncConnected {
   state: "connected";
   view: AccountSyncView;
@@ -131,8 +139,10 @@ export interface AccountSyncHandoffAnswer { id: string; give: boolean }
 export interface KeyHandoffRequest {
   /** The asker's fresh X25519 public key, raw, base64url. */
   publicKey: string;
-  /** The GitHub user id the asker is signed in as; the computer asked must be signed in as the same one. */
-  userId: number;
+  /** The account the asker is signed in as, by provider and its stable id there; the computer asked must be signed in
+   * as the same one. */
+  provider: AccountSyncProvider;
+  accountId: string;
   name: string;
 }
 /** POST /api/account-sync-peer/ask. */
