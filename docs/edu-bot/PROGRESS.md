@@ -272,31 +272,19 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   Ya decidiste las 2 preguntas (25-11): sin clic de confirmación, y FFM también recibe órdenes.
 - [ ] Prueba con varios equipos: [multi-device-test.md](multi-device-test.md). Pendiente: se hace con tus manos
   en los equipos.
-- [ ] **Sincronizar tu cuenta (v0.4.0), PR 1 de 4: el núcleo** (29-11; espera tu aprobación). Lee bots, SOUL.md,
-  skills, rutinas, salas, memoria y chats; los cifra; los junta sin perder nada. Aún no usa GitHub ni tiene
-  pantalla. Probado con 2 y 3 carpetas de datos de prueba: bots, chats, ediciones al mismo tiempo, borrados, FFM,
-  rutas de Windows, rutinas, llave equivocada y que ninguna llave viaje.
-- [ ] **Sincronizar tu cuenta, PR 2 de 4: GitHub** (29-11; espera tu aprobación, va después del PR 1). Entra con
-  el código de GitHub o con un token pegado, crea el repo privado `edu-bot-sync`, sube y baja los cambios, y
-  sincroniza cada 5 minutos y al terminar cada respuesta. El primer computador recibe una frase de recuperación; los
-  otros la escriben una vez. Probado contra un GitHub falso, sin red. Falta tu paso: registrar la OAuth App "Edu Bot"
-  en GitHub (2 minutos). Sin pantalla todavía (PR 3).
-- [ ] **Sincronizar tu cuenta, PR 3 de 4: la pantalla** (29-11; espera tu aprobación, va después del PR 2). En
-  Ajustes, Tu cuenta: conectar con GitHub, la frase una sola vez, la llave por frase o pedida a otro computador tuyo
-  por Tailscale (tú dices que sí en el que la tiene), el estado, computadora del trabajo, chats por bot, avisos de
-  copias y desconectar. En las rutinas, "Se ejecuta en". Probado con 3 servidores de prueba y un GitHub falso; las
-  capturas están en `reports/sync-ui-shots/`.
-- [ ] **Sincronizar tu cuenta, PR 5: Google** (29-11; espera tu aprobación, va después del PR 3). "Continuar con
-  Google" primero y "Continuar con GitHub" después. Con Google, los datos cifrados van a una carpeta oculta de tu
-  Drive que solo ve Edu Bot. El navegador abre la página de Google y vuelve solo. Cambiar de Google a GitHub (o al
-  revés) empieza de nuevo y no borra nada tuyo. Probado contra un Google falso, sin red: 2 y 3 computadores, un corte
-  a mitad de una subida, y 2 computadores que se conectan a la vez. Falta tu paso: registrar el cliente de Google.
-- [ ] **Sincronizar tu cuenta: versión 0.4.0** (29-11; espera tu aprobación, va después del PR 5).
-  Sube la versión a 0.4.0 y agrega la guía [account-sync.md](account-sync.md): conectar, la frase, pedir la llave
-  por Tailscale, qué se sincroniza y qué no, computadora del trabajo, "Se ejecuta en" y desconectar. El README, la
-  página de red y la de datos dicen que la sincronización usa tu Google Drive o tu repo privado de GitHub, cifrado.
-  Después de fusionarlo: etiqueta v0.4.0, compilación firmada, revisión de archivos y prueba de actualización desde
-  0.3.1, como en 0.3.1. Sin los registros de Google y GitHub, cada botón dice que falta configurarlo.
+- [x] **Versión 0.4.0 publicada: sincronizar tu cuenta** (30-11).
+  [Release v0.4.0](https://github.com/EduardoMoraga/edu-bot/releases/tag/v0.4.0). En Ajustes, Tu cuenta:
+  "Continuar con Google" (carpeta oculta de tu Drive) o "Continuar con GitHub" (repo privado `edu-bot-sync`). Todo va
+  cifrado; la frase de recuperación se ve una vez, o la llave se pide a otro computador tuyo por Tailscale. Rutinas
+  con "Se ejecuta en", computadora del trabajo y desconectar. Guía: [account-sync.md](account-sync.md). Página web y
+  privacidad: [eduardomoraga.github.io/edu-bot](https://eduardomoraga.github.io/edu-bot/).
+  - Revisado: SHA256SUMS, las firmas Ed25519 de las 3 listas de actualización y que la publicada es igual a la
+    revisada. Los 3 instaladores traen los 2 client id y el secreto de Google (se revisó sin mostrarlo).
+  - Prueba de actualización en Linux: la AppImage 0.3.1 publicada encontró la 0.4.0, la bajó y se reemplazó en su
+    lugar. El código de firma de la 0.3.1 acepta las listas de la 0.4.0 y rechaza una cambiada.
+  - Pendiente: Google está en modo de prueba; solo entran las cuentas de prueba y la sesión dura 7 días. Para
+    todos, falta que publiques la app en Google (Branding con la página web).
+  - Pendiente: la prueba real con 2 computadores y tus cuentas de Google y GitHub.
 
 ## Cómo trabajamos
 
