@@ -18,10 +18,12 @@ function hideHere(): void {
   try { localStorage.setItem(HIDDEN_KEY, "1"); } catch { /* the row hides for this session only */ }
 }
 
-/** What the sidebar says about account sync: nothing once it is connected, "not connected" until then (the person may
- * hide it), and "signed out" whenever the provider signed this computer out (never hidden: sync has stopped). */
+/** What the sidebar says about account sync: "not connected" until it is (the person may hide it), "signed out" whenever
+ * the provider signed this computer out (never hidden: sync has stopped), the bots that came twice from two computers
+ * while they wait to be made one, and nothing otherwise. */
 export function syncPromptLine(view: AccountSyncView | null, hidden: boolean): string | null {
   if (!view) return null;
+  if (view.duplicates?.length) return t("accountSync.sidebarDuplicates", { names: view.duplicates.map((group) => group.name.trim()).join(", ") });
   if (view.status.state === "signed-out") return t("accountSync.status.signedOut", { provider: ACCOUNT_SYNC_PROVIDER_NAMES[view.account?.provider ?? "github"] });
   return view.status.state === "off" && !hidden ? t("accountSync.status.off") : null;
 }
@@ -59,7 +61,8 @@ export function SidebarSyncPrompt({ icons, onOpened }: { icons: boolean; onOpene
       </button>
     );
   }
-  const signedOut = view?.status.state === "signed-out";
+  const repeated = Boolean(view?.duplicates?.length);
+  const stays = view?.status.state === "signed-out" || repeated;
   return (
     <div className="px-3 pb-1" data-sidebar-sync-prompt="">
       <div className="group/sync flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-raised/60">
@@ -67,11 +70,11 @@ export function SidebarSyncPrompt({ icons, onOpened }: { icons: boolean; onOpene
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-ink-secondary"><RefreshCw size={16} aria-hidden="true" /></span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-medium leading-5 text-ink">{title}</span>
-            <span className={cn("block truncate text-[12px] leading-4", signedOut ? "text-warning" : "text-ink-secondary")}>{line}</span>
+            <span className={cn("block truncate text-[12px] leading-4", stays ? "text-warning" : "text-ink-secondary")}>{line}</span>
           </span>
-          <span className="shrink-0 rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-medium leading-5 text-panel">{t("accountSync.tokenConnect")}</span>
+          <span className="shrink-0 rounded-full bg-ink px-2.5 py-0.5 text-[12px] font-medium leading-5 text-panel">{t(repeated ? "accountSync.sidebarMerge" : "accountSync.tokenConnect")}</span>
         </button>
-        {!signedOut && <button type="button" data-sidebar-sync-hide="" aria-label={t("accountSync.dismiss")} title={t("accountSync.dismiss")}
+        {!stays && <button type="button" data-sidebar-sync-hide="" aria-label={t("accountSync.dismiss")} title={t("accountSync.dismiss")}
           onClick={() => { hideHere(); setHidden(true); }}
           className="grid size-6 shrink-0 place-items-center rounded-full text-ink-tertiary opacity-0 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover/sync:opacity-100 touch:opacity-100">
           <X size={14} aria-hidden="true" />

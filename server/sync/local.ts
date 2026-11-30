@@ -152,7 +152,7 @@ export function localSide({ store, routines, busy = () => false, pathRoot = DATA
       const patch = Object.fromEntries(BOT_FIELDS.filter((name) => !same(held[name], fields[name])).map((name) => [name, structuredClone(fields[name])]));
       if (Object.keys(patch).length) store.patchBot(id, patch as Partial<BotRecord>);
     },
-    remove(id) { if (syncable(store.bot(id))) store.deleteBot(id); },
+    remove(id) { if (syncable(store.bot(id)) && store.deleteBot(id)) routines?.removeForBot(id); },
     copy: (local, device) => copyBot(splitKey(local.key).id, device, local.key, local.data, "bot"),
   };
 

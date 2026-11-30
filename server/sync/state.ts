@@ -30,6 +30,8 @@ export interface SyncState {
   seq: number;
   /** Made but not written yet: sent with the next write that succeeds. */
   outbox: { records: SyncRecord[]; chunks: ChatChunk[] };
+  /** The environment id this device's manifest last said. */
+  announced?: string;
 }
 
 export interface SyncNotice { at: number; key: EntityKey; copy: EntityKey; name: string; device: string }
@@ -45,6 +47,7 @@ const stateSchema = z.object({
   chunks: z.array(z.object({ path: z.string(), hlc: hlcValue })),
   seq: z.number().int().nonnegative(),
   outbox: z.object({ records: z.array(z.unknown()), chunks: z.array(z.unknown()) }),
+  announced: z.string().optional(),
 });
 
 const emptyState = (): SyncState => ({ clock: null, seen: {}, entities: {}, published: {}, chunks: [], seq: 0, outbox: { records: [], chunks: [] } });
@@ -128,9 +131,27 @@ export class SyncFolder {
     this.write("peers.json", peers);
   }
 
+  /** Sets of same-named bots the person chose to keep apart, each as `duplicateKey` says it. */
+  keptApart(): Set<string> {
+    return new Set(readJson(join(this.root, "kept-apart.json"), z.array(z.string())) ?? []);
+  }
+
+  keepApart(key: string): void {
+    this.write("kept-apart.json", [...new Set([...this.keptApart(), key])].slice(-200));
+  }
+
+  /** The other devices' environment ids by device id, for those whose manifest says one. */
+  peerEnvironments(): Record<string, string> {
+    return readJson(join(this.root, "peer-environments.json"), z.record(z.string(), z.string())) ?? {};
+  }
+
+  savePeerEnvironments(environments: Record<string, string>): void {
+    this.write("peer-environments.json", environments);
+  }
+
   /** Forgets what this device synced and with whom, as if it had never synced; its id, its policy and the notices stay. */
   forgetSynced(): void {
-    for (const name of ["state.json", "peers.json", "known"]) rmSync(join(this.root, name), { recursive: true, force: true });
+    for (const name of ["state.json", "peers.json", "peer-environments.json", "known"]) rmSync(join(this.root, name), { recursive: true, force: true });
   }
 }
 

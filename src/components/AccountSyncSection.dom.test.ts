@@ -33,7 +33,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 const PHRASE = "MYXR-ZB09-TPCW-H4DK-93JP-PA3C-2ZND-Y1QX-7K3M-PA2B-K9WE-H4TT-9QZC-AB12";
-const base: AccountSyncView = { status: { state: "off" }, account: null, device: null, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true }, devices: [], notices: [], keyAsks: [], asking: null };
+const base: AccountSyncView = { status: { state: "off" }, account: null, device: null, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true }, devices: [], notices: [], duplicates: [], keyAsks: [], asking: null };
 const connected = (over: Partial<AccountSyncView> = {}): AccountSyncView => ({ ...base, status: { state: "ok", lastOkAt: Date.now() - 2 * 60_000 }, account: { provider: "github", label: "edu" }, device: { id: "d-here", name: "omarchy" }, ...over });
 
 const text = () => host.textContent ?? "";
@@ -251,5 +251,33 @@ describe("Cuenta: a work computer, notices and disconnecting", () => {
     await flush();
     expect(calls.at(-1)).toEqual({ path: "/api/account-sync/disconnect", body: {} });
     expect(button("Continuar con GitHub")).toBeDefined();
+  });
+});
+
+describe("Cuenta: the same bot from two computers", () => {
+  const rugol = { name: "Rugol", bots: [{ id: "r-mini", name: "Rugol", chats: 3, lastAt: Date.now() - 60_000 }, { id: "r-mac", name: "Rugol", chats: 1, lastAt: null }] };
+
+  it("makes them one, keeping the bot the person picks", async () => {
+    await show(connected({ duplicates: [rugol] }));
+    expect(text()).toContain("Rugol está 2 veces");
+    expect(text()).toContain("Cada computador tenía su propio Rugol.");
+    expect(text()).toContain("Conversaciones: 3 · usado");
+    expect(text()).toContain("Conversaciones: 1");
+    await act(async () => host.querySelector<HTMLInputElement>("[data-account-sync-keep='r-mac']")!.click());
+    answer = () => ({ view: connected(), chats: 3, memory: 1, skills: 0, routines: 0, rooms: 0 });
+    await act(async () => button("Unir en uno").click());
+    await flush();
+    expect(calls.at(-1)).toEqual({ path: "/api/account-sync/merge", body: { keep: "r-mac", merge: ["r-mini"] } });
+    expect(text()).toContain("Rugol ya es un solo bot.");
+    expect(text()).not.toContain("Rugol está 2 veces");
+  });
+
+  it("keeps them apart when the person says they are different", async () => {
+    await show(connected({ duplicates: [rugol] }));
+    answer = () => connected();
+    await act(async () => button("Son distintos").click());
+    await flush();
+    expect(calls.at(-1)).toEqual({ path: "/api/account-sync/duplicates/dismiss", body: { ids: ["r-mini", "r-mac"] } });
+    expect(text()).not.toContain("Rugol está 2 veces");
   });
 });

@@ -21,7 +21,7 @@ const { SidebarSyncPrompt } = await import("./SidebarSyncPrompt");
 let host: HTMLDivElement;
 let root: Root;
 
-const base: AccountSyncView = { status: { state: "off" }, account: null, device: null, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true }, devices: [], notices: [], keyAsks: [], asking: null };
+const base: AccountSyncView = { status: { state: "off" }, account: null, device: null, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true }, devices: [], notices: [], duplicates: [], keyAsks: [], asking: null };
 const text = () => host.textContent ?? "";
 const flush = () => act(async () => { for (let at = 0; at < 5; at++) await Promise.resolve(); });
 
@@ -73,4 +73,14 @@ it("hides on this computer when the person dismisses it, but always says when th
   await flush();
   expect(text(), "read again when the window comes back").toContain("Sesión de GitHub cerrada: vuelve a conectar");
   expect(host.querySelector("[data-sidebar-sync-hide]")).toBeNull();
+});
+
+it("names the bots that came twice from two computers until they are one, even when the person hid the prompt", async () => {
+  localStorage.setItem("edubot.syncPrompt.hidden", "1");
+  const duplicates = [{ name: "Edu", bots: [] }, { name: "Rugol", bots: [] }];
+  await show({ ...base, status: { state: "ok", lastOkAt: null }, account: { provider: "google", label: "edu@gmail.test" }, device: { id: "d", name: "omarchy" }, duplicates });
+  expect(text()).toBe("Sincronizar tus computadoresBots repetidos: Edu, RugolRevisar");
+  expect(host.querySelector("[data-sidebar-sync-hide]")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-sidebar-sync-prompt] button")!.click());
+  expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "accountSync" });
 });

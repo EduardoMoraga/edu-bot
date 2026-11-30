@@ -51,7 +51,9 @@ export interface ChatChunk {
 }
 
 export interface ManifestEntry { path: string; hlc: Hlc }
-export interface Manifest { device: string; name: string; entries: ManifestEntry[] }
+/** `environment`: the device's Edu Bot environment id, the one its descriptor says, so the person's app knows a saved
+ * server is one of these computers. */
+export interface Manifest { device: string; name: string; environment?: string; entries: ManifestEntry[] }
 
 const hlc = z.string().refine((value) => parseHlc(value) !== null).transform((value) => value as Hlc);
 const device = z.string().regex(/^[\w-]{1,64}$/);
@@ -71,7 +73,7 @@ const chunkSchema = z.object({
   rows: z.array(z.object({ id: z.string().min(1), at: z.number() }).passthrough()).max(50_000),
   leaf: z.string().nullable(),
 });
-const manifestSchema = z.object({ device, name: z.string().max(200), entries: z.array(z.object({ path: z.string().max(400), hlc })) });
+const manifestSchema = z.object({ device, name: z.string().max(200), environment: z.string().regex(/^[\w-]{1,64}$/).optional(), entries: z.array(z.object({ path: z.string().max(400), hlc })) });
 
 export class BadSyncFile extends Error {}
 
