@@ -7,8 +7,8 @@ import type { AccountSyncSignIn } from "../../shared/account-sync.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { ProviderError, type ProviderSignIn, type ProviderTrouble, type SignInPoll, type SyncAccount } from "./provider.ts";
 
-/** The public client id of the "Edu Bot desktop" OAuth client. Empty until that client is registered. */
-const EDU_BOT_GOOGLE_CLIENT_ID = "";
+/** The public client id of the "Edu Bot desktop" OAuth client, a Desktop app client of Google Cloud. */
+const EDU_BOT_GOOGLE_CLIENT_ID = "256402019724-ls4ra3nhsmli63lbsp2o0ie2aei26sv8.apps.googleusercontent.com";
 
 declare const __EDU_BOT_GOOGLE_CLIENT_SECRET__: string | undefined;
 // Security: the release build bakes this in from the Actions secret EDU_BOT_GOOGLE_CLIENT_SECRET; it is never committed.
