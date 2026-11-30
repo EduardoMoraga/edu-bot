@@ -208,6 +208,40 @@ it("treats a refused token as signed out and keeps every bot and chat; signing i
   expect(again.phrase).toBeUndefined();
 });
 
+it("renews a GitHub sign-in that expires before it does, keeps the new pair in the Vault, and signs out once GitHub refuses the renewal", async () => {
+  world = await accountWorld();
+  world.fake.addUser(LOGIN);
+  world.fake.expireTokens(8 * 3600_000);
+  const a = await world.device("A");
+  await a.signIn(LOGIN);
+  const first = a.vault.accountSync()!;
+  expect(first.renew, "the refresh token is kept").toMatchObject({ expiresAt: world.now() + 8 * 3600_000 });
+  expect(JSON.stringify(await a.ok("GET", ""))).not.toContain(first.renew!.refresh);
+  a.store.createBot({ name: "Renovado", soul: "Sigue.\n" });
+
+  world.advance(8 * 3600_000 - 4 * 60_000);
+  expect((await a.sync()).status.state, "renewed five minutes early").toBe("ok");
+  expect(world.fake.renewals()).toBe(1);
+  const second = a.vault.accountSync()!;
+  expect(second.token).not.toBe(first.token);
+  expect(second.renew!.refresh).not.toBe(first.renew!.refresh);
+  expect(second.renew!.expiresAt).toBe(world.now() + 8 * 3600_000);
+  expect(a.vault.secretValues()).toEqual(expect.arrayContaining([second.token, second.renew!.refresh]));
+  expect([...world.fake.files(LOGIN, SYNC_REPO).keys()].some((path) => path.includes("/records/")), "the bot synced").toBe(true);
+
+  world.fake.expireNow(second.token!);
+  a.store.createBot({ name: "Otro", soul: "Nuevo.\n" });
+  expect((await a.sync()).status.state, "a token GitHub refused is renewed once and the call tried again").toBe("ok");
+  expect(world.fake.renewals()).toBe(2);
+  expect(a.vault.accountSync()!.token).not.toBe(second.token);
+
+  const b = await world.device("B");
+  b.vault.setAccountSync({ ...a.vault.accountSync()!, renew: { refresh: "ghr_not-one-github-gave", expiresAt: world.now() - 1 } });
+  expect((await b.sync()).status, "a renewal GitHub refuses signs this computer out").toEqual({ state: "signed-out" });
+  expect(b.vault.accountSync()?.token).toBeUndefined();
+  expect(b.vault.accountSync()?.renew).toBeUndefined();
+});
+
 it("shows offline and syncs again once GitHub answers", async () => {
   const { devices: [a] } = await connected(["A"]);
   world.setOffline(true);

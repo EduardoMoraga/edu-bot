@@ -8,7 +8,7 @@ import { BadHandoff, handoffKeyPair, keyGiver } from "./key-handoff.ts";
 import type { LocalDeps } from "./local.ts";
 import { BadRecoveryPhrase, parseRecoveryPhrase, recoveryPhrase } from "./phrase.ts";
 import { BadSyncFile, type EntityKey } from "./records.ts";
-import { ProviderError, providerCode, type SyncAccount, type SyncProvider } from "./provider.ts";
+import { ProviderError, providerCode, type ProviderSecret, type SyncAccount, type SyncProvider } from "./provider.ts";
 import { RUNNER_TIMES, syncRunner, type RunOutcome } from "./runner.ts";
 import { keyFits, newSyncKey, SealError, syncKey, type SyncKey } from "./seal.ts";
 import { SyncFolder } from "./state.ts";
@@ -33,7 +33,7 @@ export interface AccountSyncDeps {
   dataDir: string;
   local: LocalDeps;
   vault: Pick<VaultStore, "accountSync" | "setAccountSync">;
-  github?: { hosts?: GitHubHosts; clientId?: string };
+  github?: { hosts?: GitHubHosts; clientId?: string; repo?: string };
   google?: { hosts?: GoogleHosts; clientId?: string; clientSecret?: string; signInMs?: number };
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -88,10 +88,22 @@ export function createAccountSync(deps: AccountSyncDeps) {
     },
   });
 
-  const open = (provider: AccountSyncProvider, secret: string) => providers[provider].open(secret, folder.device().id);
+  /** A renewed sign-in replaces the one it renewed, in the Vault and in the open connection, and never one that was
+   * disconnected or replaced since. */
+  function keepRenewed(renewed: ProviderSecret, replaced: string): void {
+    const held = deps.vault.accountSync();
+    if (held?.token === replaced) {
+      const { renew: _old, ...rest } = held;
+      deps.vault.setAccountSync({ ...rest, token: renewed.token, ...(renewed.renew ? { renew: renewed.renew } : {}) });
+    }
+    if (connection?.token === replaced) connection.token = renewed.token;
+  }
+
+  const open = (provider: AccountSyncProvider, secret: ProviderSecret) => providers[provider].open(secret, folder.device().id, keepRenewed);
+  const secretOf = (held: AccountSyncSecrets & { token: string }): ProviderSecret => ({ token: held.token, ...(held.renew ? { renew: held.renew } : {}) });
 
   async function transportFor(held: AccountSyncSecrets & { token: string }): Promise<SyncTransport> {
-    if (connection?.token !== held.token) connection = { token: held.token, transport: (await open(held.provider, held.token)).transport };
+    if (connection?.token !== held.token) connection = { token: held.token, transport: (await open(held.provider, secretOf(held))).transport };
     return connection.transport;
   }
 
@@ -103,7 +115,7 @@ export function createAccountSync(deps: AccountSyncDeps) {
 
   function failed(error: unknown, held: AccountSyncSecrets): RunOutcome {
     if (error instanceof ProviderError && error.trouble === "signed-out") {
-      const { token: _gone, ...kept } = held;
+      const { token: _gone, renew: _renew, ...kept } = held;
       deps.vault.setAccountSync(kept);
       connection = null;
       setStatus({ state: "signed-out" });
@@ -164,19 +176,19 @@ export function createAccountSync(deps: AccountSyncDeps) {
     return null;
   }
 
-  async function connect(provider: AccountSyncProvider, token: string): Promise<AccountSyncConnected> {
+  async function connect(provider: AccountSyncProvider, secret: ProviderSecret): Promise<AccountSyncConnected> {
     let opened: Awaited<ReturnType<typeof open>>;
     try {
-      opened = await open(provider, token);
+      opened = await open(provider, secret);
     } catch (error) {
       if (error instanceof ProviderError && error.trouble === "signed-out") throw new AccountSyncRefusal(400, "token-refused", `${PROVIDER_NAMES[provider]} did not accept this sign-in.`);
       throw error;
     }
     const held = heldFor(opened.account);
     const { key, made } = await settleKey(opened.transport, held ? keyOf(held) : null);
-    deps.vault.setAccountSync({ provider, token, label: opened.account.label, accountId: opened.account.id, ...(key ? { key: key.toString("hex") } : {}) });
+    deps.vault.setAccountSync({ provider, token: secret.token, ...(secret.renew ? { renew: secret.renew } : {}), label: opened.account.label, accountId: opened.account.id, ...(key ? { key: key.toString("hex") } : {}) });
     generation++;
-    connection = { token, transport: opened.transport };
+    connection = { token: secret.token, transport: opened.transport };
     setStatus(key ? { state: "ok", lastOkAt: null } : { state: "key-needed" });
     if (key) runner.start();
     return { state: "connected", view: view(), ...(made && key ? { phrase: recoveryPhrase(key) } : {}) };
@@ -258,7 +270,7 @@ export function createAccountSync(deps: AccountSyncDeps) {
       return view();
     },
 
-    connectWithToken: (token: string) => connect("github", token),
+    connectWithToken: (token: string) => connect("github", { token }),
 
     async enterKey(phrase: string): Promise<AccountSyncView> {
       const held = deps.vault.accountSync();

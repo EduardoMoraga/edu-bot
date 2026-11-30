@@ -263,9 +263,9 @@ export function googleProvider(options: GoogleProviderOptions = {}): SyncProvide
   return {
     id: "google",
     signIn: client && tokens ? loopbackSignIn(client, { tokens, timeoutMs: options.signInMs }) : null,
-    async open(refreshToken, device) {
+    async open(secret, device) {
       if (!client || !tokens) throw googleError("refused", "Sign-in with Google is not set up in this Edu Bot.");
-      const session = tokens.for(refreshToken);
+      const session = tokens.for(secret.token);
       const account = await session.account();
       return { account, transport: driveTransport(driveApi(session, { hosts: client.hosts, fetch: client.fetch, sleep: options.sleep, now }), device) };
     },
