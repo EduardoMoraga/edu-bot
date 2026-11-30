@@ -219,7 +219,7 @@ describe("Cuenta: the key", () => {
 describe("Cuenta: a work computer, notices and disconnecting", () => {
   it("shows the per-bot chats switch only on a work computer", async () => {
     await show(connected());
-    expect(text()).toContain("¿Es una computadora del trabajo?");
+    expect(text()).toContain("¿Es un computador del trabajo?");
     expect(text()).not.toContain("Sincronizar chats desde este computador");
     answer = () => connected({ policy: { work: true, chatsFromHere: [] } });
     await act(async () => host.querySelector<HTMLButtonElement>("[data-account-sync-work]")!.click());

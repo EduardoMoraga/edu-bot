@@ -7,10 +7,23 @@ export interface GitHubHosts { api: string; web: string }
 export const GITHUB: GitHubHosts = { api: "https://api.github.com", web: "https://github.com" };
 export const SYNC_REPO = "edu-bot-sync";
 
+/** Security: `OMB_GITHUB_SYNC_REPO` lets a test sync through another private repo of the same account; it is honoured
+ * only for a name that starts with `edu-bot-sync-`, so it can never point at a repo that holds something else. */
+export function syncRepoName(): string {
+  const name = process.env.OMB_GITHUB_SYNC_REPO?.trim();
+  return name && /^edu-bot-sync-[a-z0-9-]{1,40}$/u.test(name) ? name : SYNC_REPO;
+}
+
 export const gitHubError = (trouble: ProviderTrouble, message: string, retryAt?: number) => new ProviderError("github", trouble, message, retryAt);
 
+/** The token every call sends. `current` may renew it first, when it is about to expire; `renewed` is asked once after
+ * GitHub refused `refused`, and answers the token to try again with, or null when it cannot be renewed. */
+export interface GitHubCredential { current(): Promise<string>; renewed(refused: string): Promise<string | null> }
+
+export const fixedToken = (token: string): GitHubCredential => ({ current: async () => token, renewed: async () => null });
+
 export interface GitHubOptions {
-  token: string;
+  token: string | GitHubCredential;
   hosts?: GitHubHosts;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -35,11 +48,15 @@ function rateLimitWait(response: Response, now: number): number | null {
   return Number.isFinite(reset) ? Math.max(0, reset * 1000 - now) : 60_000;
 }
 
-export function gitHubApi({ token, hosts = GITHUB, fetch: send = fetch, sleep = sleepFor, now = Date.now }: GitHubOptions): GitHubApi {
+export function gitHubApi({ token: given, hosts = GITHUB, fetch: send = fetch, sleep = sleepFor, now = Date.now }: GitHubOptions): GitHubApi {
+  const credential = typeof given === "string" ? fixedToken(given) : given;
   return {
     sleep,
     async call(method, path, body) {
-      for (let tries = 1; ; tries++) {
+      let token = await credential.current();
+      let renewed = false;
+      let limited = 0;
+      for (;;) {
         let response: Response;
         try {
           response = await send(`${hosts.api}${path}`, {
@@ -53,10 +70,16 @@ export function gitHubApi({ token, hosts = GITHUB, fetch: send = fetch, sleep = 
         } catch {
           throw gitHubError("offline", "GitHub cannot be reached from this computer.");
         }
-        if (response.status === 401) throw gitHubError("signed-out", "GitHub signed this computer out. Connect again.");
+        if (response.status === 401) {
+          const next = renewed ? null : await credential.renewed(token);
+          if (!next) throw gitHubError("signed-out", "GitHub signed this computer out. Connect again.");
+          token = next;
+          renewed = true;
+          continue;
+        }
         const wait = rateLimitWait(response, now());
         if (wait !== null) {
-          if (wait > LONGEST_WAIT_MS || tries >= RATE_LIMIT_TRIES) throw gitHubError("rate-limited", "GitHub asked Edu Bot to wait before syncing again.", now() + wait);
+          if (wait > LONGEST_WAIT_MS || ++limited >= RATE_LIMIT_TRIES) throw gitHubError("rate-limited", "GitHub asked Edu Bot to wait before syncing again.", now() + wait);
           await sleep(wait);
           continue;
         }
@@ -94,13 +117,13 @@ export async function gitHubUser(api: GitHubApi): Promise<GitHubUser> {
 export interface SyncRepo { owner: string; name: string; branch: string }
 
 /** The account's private `edu-bot-sync` repo, made on first use. A public repo of that name is refused, never used. */
-export async function openSyncRepo(api: GitHubApi, login: string): Promise<SyncRepo> {
-  const found = await api.call("GET", `/repos/${encodeURIComponent(login)}/${SYNC_REPO}`);
+export async function openSyncRepo(api: GitHubApi, login: string, name = SYNC_REPO): Promise<SyncRepo> {
+  const found = await api.call("GET", `/repos/${encodeURIComponent(login)}/${name}`);
   const repo = found.status === 404
-    ? expectBody(await api.call("POST", "/user/repos", { name: SYNC_REPO, private: true, auto_init: true, description: "Edu Bot account sync. Every file is encrypted on your computers." }), [201], repoSchema,
-      `create the private repo ${SYNC_REPO}; give the token access to a private repo named ${SYNC_REPO}`)
-    : expectBody(found, [200], repoSchema, `open the repo ${SYNC_REPO}`);
-  if (!repo.private) throw gitHubError("public-repo", `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.`);
+    ? expectBody(await api.call("POST", "/user/repos", { name, private: true, auto_init: true, description: "Edu Bot account sync. Every file is encrypted on your computers." }), [201], repoSchema,
+      `create the private repo ${name}; give the token access to a private repo named ${name}`)
+    : expectBody(found, [200], repoSchema, `open the repo ${name}`);
+  if (!repo.private) throw gitHubError("public-repo", `The GitHub repo ${name} is public. Make it private on GitHub, then connect again.`);
   return { owner: repo.owner.login, name: repo.name, branch: repo.default_branch };
 }
 

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 
 import type { GitHubHosts } from "../sync/github.ts";
 
-interface Token { login: string; repos: "all" | string[]; canCreate: boolean; revoked?: boolean }
+interface Token { login: string; repos: "all" | string[]; canCreate: boolean; revoked?: boolean; expiresAt?: number }
 interface Repo { owner: string; name: string; private: boolean; branch: string; head: string | null }
 interface Code { device: string; user: string; interval: number; slowDowns: number; approved: string | null; lastPoll: number | null }
 interface Limit { times: number; status: 403 | 429; retryAfter?: number; resetIn?: number }
@@ -27,6 +27,12 @@ export interface FakeGitHubSync {
   tokensIssued(): string[];
   /** The person types `userCode` on github.com and signs in as `login`. */
   approve(userCode: string, login: string): void;
+  /** Device sign-ins from now on give tokens that expire after `ms`, with a refresh token GitHub replaces on every use. */
+  expireTokens(ms: number): void;
+  /** This token stops working now, as if its time ran out. */
+  expireNow(token: string): void;
+  /** How many times a refresh token was used, accepted or not. */
+  renewals(): number;
   /** The next device sign-in answers `slow_down` this many times before anything else. */
   slowDownNext(times: number): void;
   /** The next `times` API requests are refused as over GitHub's rate limit. */
@@ -53,6 +59,9 @@ export async function startFakeGitHubSync(options: { now?: () => number } = {}):
   const codes = new Map<string, Code>();
   const requests: string[] = [];
   let slowDowns = 0;
+  let expiring: number | null = null;
+  let renewals = 0;
+  const refreshTokens = new Map<string, string>();
   let limit: Limit | null = null;
   let hold: { count: number; waiting: Array<() => void> } | null = null;
   let inFlight = 0, peak = 0;
@@ -95,12 +104,31 @@ export async function startFakeGitHubSync(options: { now?: () => number } = {}):
     return text ? JSON.parse(text) as Record<string, unknown> : {};
   }
 
+  function issue(login: string, lifetime: number | null): Record<string, unknown> {
+    const token = `gho_${randomBytes(18).toString("hex")}`;
+    tokens.set(token, { login, repos: "all", canCreate: true, ...(lifetime === null ? {} : { expiresAt: now() + lifetime }) });
+    if (lifetime === null) return { access_token: token, token_type: "bearer", scope: "repo" };
+    const refresh = `ghr_${randomBytes(18).toString("hex")}`;
+    refreshTokens.set(refresh, token);
+    return { access_token: token, expires_in: lifetime / 1000, refresh_token: refresh, refresh_token_expires_in: 15_897_600, token_type: "bearer", scope: "repo" };
+  }
+
   function deviceFlow(path: string, input: Record<string, unknown>, send: (status: number, value: unknown) => void): boolean {
     if (path === "/login/device/code") {
       const code: Code = { device: randomBytes(16).toString("hex"), user: `${randomBytes(2).toString("hex").toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`, interval: 5, slowDowns, approved: null, lastPoll: null };
       slowDowns = 0;
       codes.set(code.device, code);
       send(200, { device_code: code.device, user_code: code.user, verification_uri: `${hosts.web}/login/device`, expires_in: 900, interval: code.interval });
+      return true;
+    }
+    if (path === "/login/oauth/access_token" && input.grant_type === "refresh_token") {
+      renewals++;
+      const access = refreshTokens.get(String(input.refresh_token));
+      const held = access === undefined ? undefined : tokens.get(access);
+      if (!held || expiring === null) { send(200, { error: "bad_refresh_token" }); return true; }
+      refreshTokens.delete(String(input.refresh_token));
+      held.revoked = true;
+      send(200, issue(held.login, expiring));
       return true;
     }
     if (path === "/login/oauth/access_token") {
@@ -116,9 +144,7 @@ export async function startFakeGitHubSync(options: { now?: () => number } = {}):
       }
       if (!code.approved) { send(200, { error: "authorization_pending" }); return true; }
       codes.delete(code.device);
-      const token = `gho_${randomBytes(18).toString("hex")}`;
-      tokens.set(token, { login: code.approved, repos: "all", canCreate: true });
-      send(200, { access_token: token, token_type: "bearer", scope: "repo" });
+      send(200, issue(code.approved, expiring));
       return true;
     }
     return false;
@@ -132,7 +158,7 @@ export async function startFakeGitHubSync(options: { now?: () => number } = {}):
       return send(limit.status, { message: "API rate limit exceeded" });
     }
     const token = tokens.get(String(req.headers.authorization ?? "").replace(/^Bearer /u, ""));
-    if (!token || token.revoked) return send(401, { message: "Bad credentials" });
+    if (!token || token.revoked || (token.expiresAt !== undefined && now() >= token.expiresAt)) return send(401, { message: "Bad credentials" });
     const input = method === "GET" ? {} : await body(req);
     if (method === "GET" && path === "/user") return send(200, { login: token.login, id: users.get(token.login) });
     if (method === "POST" && path === "/user/repos") {
@@ -226,6 +252,9 @@ export async function startFakeGitHubSync(options: { now?: () => number } = {}):
       if (!code) throw new Error(`no device code ${userCode}`);
       code.approved = login;
     },
+    expireTokens: (ms) => { expiring = ms; },
+    expireNow: (token) => { const held = tokens.get(token); if (held) held.expiresAt = now(); },
+    renewals: () => renewals,
     slowDownNext: (times) => { slowDowns = times; },
     rateLimit: (next) => { limit = { ...next }; },
     holdBranchMoves: (count) => { hold = { count, waiting: [] }; },

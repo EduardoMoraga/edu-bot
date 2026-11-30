@@ -156,7 +156,7 @@ export function loopbackSignIn(client: GoogleClient, options: { tokens: GoogleTo
     const tokens = await tokenCall(client, { grant_type: "authorization_code", code, code_verifier: current.verifier, redirect_uri: current.redirect });
     if (!tokens.refresh_token || !tokens.id_token) throw googleError("refused", "Google did not give Edu Bot a lasting sign-in.");
     options.tokens.seed({ ...tokens, refresh_token: tokens.refresh_token, id_token: tokens.id_token });
-    return { state: "signed-in", secret: tokens.refresh_token };
+    return { state: "signed-in", secret: { token: tokens.refresh_token } };
   }
 
   function answer(current: Flow, req: IncomingMessage, res: ServerResponse): void {

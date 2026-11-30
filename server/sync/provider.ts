@@ -25,9 +25,13 @@ export function providerCode(error: ProviderError): AccountSyncErrorCode {
  * person reads (the login, the email). */
 export interface SyncAccount { provider: AccountSyncProvider; id: string; label: string }
 
+/** What the Vault keeps for a sign-in: GitHub's token or Google's refresh token. `renew` is there when GitHub's token
+ * expires: its refresh token and when the token expires. GitHub replaces both on every renewal, so the old ones stop working. */
+export interface ProviderSecret { token: string; renew?: { refresh: string; expiresAt: number } }
+
 export type SignInPoll =
   | { state: "pending"; interval: number }
-  | { state: "signed-in"; secret: string }
+  | { state: "signed-in"; secret: ProviderSecret }
   | { state: "expired" }
   | { state: "denied" };
 
@@ -42,6 +46,6 @@ export interface SyncProvider {
   readonly id: AccountSyncProvider;
   /** Null when this build has no app registered for it. */
   readonly signIn: ProviderSignIn | null;
-  /** `secret` is what the Vault keeps for it: GitHub's token, Google's refresh token. */
-  open(secret: string, device: string): Promise<{ account: SyncAccount; transport: SyncTransport }>;
+  /** `keep` is told every renewed secret, with the token it replaces, so the Vault keeps the one that still works. */
+  open(secret: ProviderSecret, device: string, keep?: (renewed: ProviderSecret, replaced: string) => void): Promise<{ account: SyncAccount; transport: SyncTransport }>;
 }
