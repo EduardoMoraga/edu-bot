@@ -5,8 +5,8 @@ import { ACCOUNT_SYNC_PROVIDER_NAMES, type AccountSyncView } from "../../shared/
 import { cn } from "@/lib/cn";
 import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { t } from "@/lib/i18n";
-import { api, useStore } from "@/state/store";
-import { useStoreSelector } from "@/state/store-select";
+import { api } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 const HIDDEN_KEY = "edubot.syncPrompt.hidden";
 
@@ -28,7 +28,7 @@ export function syncPromptLine(view: AccountSyncView | null, hidden: boolean): s
 
 /** The row at the top of the sidebar that opens Settings → Account → Sync your computers, on the computer the app runs on. */
 export function SidebarSyncPrompt({ icons, onOpened }: { icons: boolean; onOpened?: () => void }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const settingsOpen = useStoreSelector((state) => state.appSettingsOpen);
   const [view, setView] = useState<AccountSyncView | null>(null);
   const [hidden, setHidden] = useState(hiddenHere);

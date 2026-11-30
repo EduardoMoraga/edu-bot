@@ -11,9 +11,8 @@ let settingsOpen = false;
 const dispatch = vi.fn();
 vi.mock("@/state/store", () => ({
   api: async () => { if (view instanceof Error) throw view; return view; },
-  useStore: () => ({ dispatch }),
 }));
-vi.mock("@/state/store-select", () => ({ useStoreSelector: (pick: (state: unknown) => unknown) => pick({ appSettingsOpen: settingsOpen }) }));
+vi.mock("@/state/store-select", () => ({ useStoreSelector: (pick: (state: unknown) => unknown) => pick({ appSettingsOpen: settingsOpen }), useStoreDispatch: () => dispatch }));
 vi.mock("@/lib/companion-bridge", () => ({ pageIsThisComputer: () => true }));
 
 const { SidebarSyncPrompt } = await import("./SidebarSyncPrompt");
