@@ -281,6 +281,11 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   sincroniza cada 5 minutos y al terminar cada respuesta. El primer computador recibe una frase de recuperación; los
   otros la escriben una vez. Probado contra un GitHub falso, sin red. Falta tu paso: registrar la OAuth App "Edu Bot"
   en GitHub (2 minutos). Sin pantalla todavía (PR 3).
+- [ ] **Sincronizar tu cuenta, PR 3 de 4: la pantalla** (29-11; espera tu aprobación, va después del PR 2). En
+  Ajustes, Tu cuenta: conectar con GitHub, la frase una sola vez, la llave por frase o pedida a otro computador tuyo
+  por Tailscale (tú dices que sí en el que la tiene), el estado, computadora del trabajo, chats por bot, avisos de
+  copias y desconectar. En las rutinas, "Se ejecuta en". Probado con 3 servidores de prueba y un GitHub falso; las
+  capturas están en `reports/sync-ui-shots/`.
 
 ## Cómo trabajamos
 

@@ -916,6 +916,7 @@ describe("a Chief of Staff tidying its team (MOCA-202)", () => {
       await expect.poll(() => handoffs().find(node => node.id === child.id)?.status, { timeout: 15_000 }).toBe("completed");
       await expect.poll(async () => (await taskOf(qa.id, child.threadId)).closedBy, { timeout: 15_000 })
         .toMatchObject({ botId: pm.id, name: "Parker" });
+      await expect.poll(() => promptsOf(pm.threadId).length, { timeout: 15_000, message: "the completed QA task wakes Parker once before the next message" }).toBe(2);
       token = await heldTurn(pm, "Close the completed QA task.");
       const closed = await close(opened.body.threadId);
       expect(closed.status).toBe(200);

@@ -180,6 +180,8 @@ export interface Routine {
   warning?: string;
   /** Set while OpenMausBot keeps it paused because its owner left; turning it on or off clears it. */
   heldFor?: RoutineHoldCause;
+  /** The account sync computer that runs it; the person's other computers that sync only show it. */
+  runsOn?: string;
   attachments?: RoutineContextAttachment[];
   sourceThreadId?: string;
   resultsThreadId?: string;

@@ -17,8 +17,45 @@ export type AccountSyncStatus =
   | { state: "ok"; lastOkAt: number | null }
   /** GitHub could not be reached since `since`; it tries again by itself. */
   | { state: "offline"; since: number }
-  /** The last sync stopped; `message` is one plain line. It tries again by itself. */
-  | { state: "error"; message: string };
+  /** The last sync stopped; `message` is one plain English line, and `code` says which. It tries again by itself. */
+  | { state: "error"; code: AccountSyncErrorCode; message: string };
+
+/** Why a request or a sync was refused. Every refusal answers `{ error, code }`: `error` is one plain English line, and an
+ * app shows `code` in the person's own language. */
+export type AccountSyncErrorCode =
+  | "bad-request"
+  | "not-set-up"
+  | "token-refused"
+  | "connect-first"
+  | "key-first"
+  | "phrase-length"
+  | "phrase-typo"
+  | "phrase-wrong"
+  | "unknown-bot"
+  | "unknown-routine"
+  | "unknown-device"
+  | "offline"
+  | "rate-limited"
+  | "signed-out"
+  | "github-refused"
+  | "repo-public"
+  | "format-too-new"
+  | "bad-data"
+  | "unexpected"
+  | "handoff-unknown-computer"
+  | "handoff-unreachable"
+  | "handoff-no-key"
+  | "handoff-other-account"
+  | "handoff-not-trusted"
+  | "handoff-busy"
+  | "handoff-gone"
+  | "handoff-wrong-key";
+
+/** A "(desde X)" copy that sync made because one thing was changed on two computers at once. `id` dismisses it. */
+export interface AccountSyncNotice { id: string; name: string; device: string; at: number }
+
+/** Another computer asking this one for the sync key, until the person answers or `expiresAt`. */
+export interface AccountSyncKeyAsk { id: string; name: string; expiresAt: number }
 
 /** `work`: a work computer receives everything and sends only bot definitions, SOUL.md, skills and routines, plus the
  * chats and memory of the bots listed in `chatsFromHere`. */
@@ -34,6 +71,13 @@ export interface AccountSyncView {
   policy: AccountSyncPolicy;
   /** Sign-in with GitHub's device code works in this build. When false, only a pasted token connects. */
   deviceSignIn: boolean;
+  /** The other computers that sync with this one, as their last sync named them. */
+  devices: Array<{ id: string; name: string }>;
+  notices: AccountSyncNotice[];
+  /** Asks for the sync key that wait for the person's answer on this computer. */
+  keyAsks: AccountSyncKeyAsk[];
+  /** This computer's own ask for the key, until the other computer answers it. */
+  asking: { name: string; expiresAt: number } | null;
 }
 
 /** POST /api/account-sync/github/start: the code the person types at `verificationUri`. */
@@ -66,3 +110,37 @@ export interface AccountSyncTokenRequest { token: string }
 export interface AccountSyncKeyRequest { phrase: string }
 /** POST /api/account-sync/policy. */
 export type AccountSyncPolicyRequest = AccountSyncPolicy;
+/** POST /api/account-sync/notices/dismiss. */
+export interface AccountSyncDismissRequest { id: string }
+/** POST /api/account-sync/routine: the computer that runs a routine, by its `devices` id or this computer's own. */
+export interface AccountSyncRoutineRequest { routineId: string; runsOn: string }
+
+/** GET /api/account-sync/handoff: the person's own computers on Tailscale whose Edu Bot can be asked for the key. */
+export interface AccountSyncHandoffComputers { computers: Array<{ id: string; name: string }> }
+/** POST /api/account-sync/handoff/ask: ask one of those computers, by id, for the sync key. */
+export interface AccountSyncHandoffAsk { computer: string }
+/** POST /api/account-sync/handoff/check: where this computer's ask stands; `got` once the key arrived and opens the data. */
+export interface AccountSyncHandoffCheck { state: "waiting" | "got" | "denied" | "expired"; view: AccountSyncView }
+/** POST /api/account-sync/handoff/answer, on the computer that was asked. */
+export interface AccountSyncHandoffAnswer { id: string; give: boolean }
+
+/**
+ * Between two of the person's own computers, over Tailscale only, at /api/account-sync-peer. The asker sends a fresh X25519
+ * public key, and the sync key comes back sealed to it, so nothing on the way can read it.
+ */
+export interface KeyHandoffRequest {
+  /** The asker's fresh X25519 public key, raw, base64url. */
+  publicKey: string;
+  /** The GitHub user id the asker is signed in as; the computer asked must be signed in as the same one. */
+  userId: number;
+  name: string;
+}
+/** POST /api/account-sync-peer/ask. */
+export interface KeyHandoffAsked { id: string; expiresAt: number }
+/** POST /api/account-sync-peer/collect `{ id }`. */
+export type KeyHandoffCollected =
+  | { state: "waiting" | "denied" | "expired" }
+  | { state: "given"; sealed: SealedSyncKey };
+/** The 32-byte sync key under AES-256-GCM, keyed by HKDF-SHA256 of the X25519 secret between `publicKey` and the asker's
+ * key. Every field is base64url. */
+export interface SealedSyncKey { publicKey: string; salt: string; nonce: string; box: string }

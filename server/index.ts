@@ -522,7 +522,7 @@ import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceR
 import { repairMovedWorkspacePaths } from "./moved-paths-repair.ts";
 import { createCustomDomainVerifier, customDomainIpv4, normalizeCustomDomain } from "./custom-domain.ts";
 import { allowedScopes, createEmailSignIn, parseAllowList } from "./account-signin.ts";
-import { pairingLinkBase, signInMailTarget } from "./pairing-base.ts"; import { lanUrl, listenHost } from "./lan-address.ts"; import { createTailnetShare } from "./tailnet-listener.ts"; import { tailscaleReader } from "./tailnet-trust.ts"; import { createTailnetSignInRoute, TAILNET_SIGN_IN_PATH } from "./routes/tailnet-sign-in.ts";
+import { pairingLinkBase, signInMailTarget } from "./pairing-base.ts"; import { lanUrl, listenHost } from "./lan-address.ts"; import { createTailnetShare } from "./tailnet-listener.ts"; import { tailnetCaller, tailscaleReader } from "./tailnet-trust.ts"; import { createTailnetSignInRoute, TAILNET_SIGN_IN_PATH } from "./routes/tailnet-sign-in.ts";
 import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
 import {
   clearSessionCookie,
@@ -630,7 +630,7 @@ import { createInstanceRoutes } from "./routes/instances.ts";
 import { createMcpConfig } from "./host/mcp-config.ts";
 import { createMcpServerRoutes } from "./routes/mcp-servers.ts";
 import { teamAdminSummary } from "./cloud-team-admin.ts"; import { createConnectionHealthHost } from "./host/connection-health-host.ts"; import { teamVaultReport } from "./host/team-vault-report.ts"; import { createBitwardenVault } from "./host/bitwarden-vault.ts";
-import { createSetupImportRoutes } from "./routes/setup-import.ts"; import { createAccountSyncRoutes } from "./routes/account-sync.ts"; import { createAccountSync } from "./sync/account.ts";
+import { createSetupImportRoutes } from "./routes/setup-import.ts"; import { createAccountSyncRoutes } from "./routes/account-sync.ts"; import { createAccountSync } from "./sync/account.ts"; import { createAccountSyncPeerRoute } from "./routes/account-sync-peer.ts"; import { tailnetPeers, testTailnetOrigins } from "./sync/tailnet-peers.ts";
 import { createComputerRoutes } from "./routes/computers.ts";
 import { createStatusRoutes } from "./routes/status.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
@@ -8785,7 +8785,7 @@ routines = new RoutineManager({
   },
 });
 /** What start does with the routines once they are made, done again when routines.json could not be read at start and can be now. A Cloud home starts afresh instead (`restartsToReload`): who owns its routines is settled only at start. */ function routinesReadable() { phones.adoptRoutines(); routineHolds?.attach(routines!); outsideLineage.settle(routines!.listRuns(), automationDestinations.eventChat); tellTurnedBackOn(store, routines!.takeTurnedBackOn()); routines!.clearFrozenResultsThreads(); broadcast({ kind: "config", ...configStatus() }); }
-phones.adoptRoutines(); routineHolds?.attach(routines); outsideLineage.settle(routines.listRuns(), automationDestinations.eventChat); tellTurnedBackOn(store, routines.takeTurnedBackOn()); const accountSync = CLOUD_HOME || HOSTED_WORKSPACE ? null : createAccountSync({ dataDir: DATA_DIR, vault: logins, local: { store, routines, busy: (threadId) => { const bot = store.botByThread(threadId); return (bot !== null && threadBusy(bot.id, threadId)) || groupSpeakers.has(threadId); } } }); ROUTES.push(createAccountSyncRoutes({ account: accountSync })); bus.subscribe((event: RuntimeEvent) => { if (event.type === "turn.completed") accountSync?.turnEnded(); }); accountSync?.start();
+phones.adoptRoutines(); routineHolds?.attach(routines); outsideLineage.settle(routines.listRuns(), automationDestinations.eventChat); tellTurnedBackOn(store, routines.takeTurnedBackOn()); const TEST_GITHUB_ORIGIN = import.meta.url.endsWith(".ts") ? process.env.OMB_TEST_GITHUB_ORIGIN?.trim() : undefined; const accountSync = CLOUD_HOME || HOSTED_WORKSPACE ? null : createAccountSync({ dataDir: DATA_DIR, vault: logins, ...(TEST_GITHUB_ORIGIN ? { hosts: { api: TEST_GITHUB_ORIGIN, web: TEST_GITHUB_ORIGIN } } : {}), tailnetPeers: tailnetPeers({ tailscale: tailscaleReader(TEST_TAILSCALE_CLI ? [TEST_TAILSCALE_CLI] : undefined), origins: import.meta.url.endsWith(".ts") ? testTailnetOrigins(process.env.OMB_TEST_TAILNET_ORIGINS) : undefined }), local: { store, routines, busy: (threadId) => { const bot = store.botByThread(threadId); return (bot !== null && threadBusy(bot.id, threadId)) || groupSpeakers.has(threadId); } } }); ROUTES.push(createAccountSyncRoutes({ account: accountSync })); const accountSyncPeerRoute = createAccountSyncPeerRoute({ account: accountSync, attempts: sessions, caller: (req) => tailnetCaller(req, { tailscale: tailscaleReader(TEST_TAILSCALE_CLI ? [TEST_TAILSCALE_CLI] : undefined), arrivedOnTailnet: (peer) => tailnetShare.arrivedHere(peer), standIn: process.env.OMB_TEST_TAILNET_STAND_IN }), unavailable: TAILNET_SIGN_IN_UNAVAILABLE, log: (line) => console.warn(line) }); bus.subscribe((event: RuntimeEvent) => { if (event.type === "turn.completed") accountSync?.turnEnded(); }); accountSync?.start();
 // Settle Cloud ownership before anything is served and before any routine can run.
 if (CLOUD_HOME && CLOUD_OWNER_KEY && cloudRoutineAuthors) {
   cloudHome = settleCloudHome({ file: join(DATA_DIR, "cloud-owner.json"), machineId: CLOUD_HOME.machineId, ownerKey: CLOUD_OWNER_KEY, nobodyKey: CLOUD_NOBODY_KEY,
@@ -12516,7 +12516,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     if (await emailSignInRoute({ cloudHome: Boolean(CLOUD_HOME), emailSignIn, sessions, cookieName: SESSION_COOKIE, target: (r) => signInMailTarget(publicUrl(), requestOrigin(r)),
       environment: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, ...TEAM_LABEL, desktopManaged: DESKTOP_MANAGED, emailSignIn: true, sharedComputers: lendingEnabled() }) }, req, res, path, method)) return;
-    if ((cloudSigned && await cloudSigned({ req, res, url, path, method })) || chatApps.serveFile(req, res, path, method) || await cliLogin.open(req, res, path, method) || await tailnetSignInRoute(req, res, path, method)) return;
+    if ((cloudSigned && await cloudSigned({ req, res, url, path, method })) || chatApps.serveFile(req, res, path, method) || await cliLogin.open(req, res, path, method) || await tailnetSignInRoute(req, res, path, method) || await accountSyncPeerRoute(req, res, path, method)) return;
     if (method === "POST" && path === "/api/auth/pair") {
       // JSON only: a cross-site HTML form cannot send this content type without a preflight, so no unused code is planted as a session.
       if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) {

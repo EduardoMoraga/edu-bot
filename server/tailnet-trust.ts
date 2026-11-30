@@ -117,6 +117,14 @@ function directTailnetPeer(req: IncomingMessage, standIn: string | undefined): s
   return inTailscaleRange(remote) || (Boolean(standIn) && remote === standIn) ? remote : null;
 }
 
+/** The same rule as POST /api/auth/tailnet for any other route that answers only the owner's own computers. */
+export async function tailnetCaller(req: IncomingMessage, options: Pick<TailnetSignInOptions, "tailscale" | "arrivedOnTailnet" | "standIn">): Promise<TailnetTrust> {
+  const remote = options.arrivedOnTailnet(req) ? directTailnetPeer(req, options.standIn) : null;
+  if (!remote) return refuse("only another computer on this computer's tailnet, connecting directly, may ask");
+  const [status, whois] = await Promise.all([options.tailscale.status(), options.tailscale.whois(remote)]);
+  return tailnetCallerTrusted(status, whois, remote);
+}
+
 export function createTailnetSignIn(options: TailnetSignInOptions) {
   const log = options.log ?? (() => {});
   const byNode = new Map<string, string>();

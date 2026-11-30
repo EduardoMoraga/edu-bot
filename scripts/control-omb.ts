@@ -208,6 +208,13 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   for (const key of ["OMB_TAILNET_NAME", "OMB_TAILNET_ADDRESSES", "OMB_TEST_TAILNET_STAND_IN"]) if (parentEnv[key]) childEnv[key] = parentEnv[key];
   // The tailnet sign-in never asks this machine's real Tailscale: a scripted one (server/testing/fake-tailscale.mjs), else none.
   childEnv.OMB_TEST_TAILSCALE_CLI = parentEnv.OMB_TEST_TAILSCALE_CLI && isAbsolute(parentEnv.OMB_TEST_TAILSCALE_CLI) ? parentEnv.OMB_TEST_TAILSCALE_CLI : join(dataDir, "no-tailscale");
+  // Account sync never reaches the real GitHub: only a loopback fake (server/testing/fake-github-sync.ts), with its client id.
+  if (/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(parentEnv.OMB_TEST_GITHUB_ORIGIN ?? "")) {
+    childEnv.OMB_TEST_GITHUB_ORIGIN = parentEnv.OMB_TEST_GITHUB_ORIGIN;
+    if (parentEnv.OMB_GITHUB_CLIENT_ID) childEnv.OMB_GITHUB_CLIENT_ID = parentEnv.OMB_GITHUB_CLIENT_ID;
+  }
+  // Where a test's other fixture answers for a tailnet name the scripted Tailscale lists.
+  if (parentEnv.OMB_TEST_TAILNET_ORIGINS) childEnv.OMB_TEST_TAILNET_ORIGINS = parentEnv.OMB_TEST_TAILNET_ORIGINS;
   // The limits of a turn nobody is watching (server/host/unattended-turns.ts), brought within a test's reach.
   for (const key of ["OMB_UNATTENDED_TURN_MAX_MS", "OMB_UNATTENDED_TURN_MAX_REQUESTS", "OMB_UNATTENDED_TURN_MAX_DENIALS", "OMB_LOOP_GUARD_UNATTENDED_STOP_AT"]) if (parentEnv[key]) childEnv[key] = parentEnv[key];
   // Warm summaries' minutes as seconds (server/warm-summary.ts), and the switch that turns them off.

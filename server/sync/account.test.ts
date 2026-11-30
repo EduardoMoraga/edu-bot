@@ -65,7 +65,7 @@ it("signs three computers in with GitHub's device code: the first makes the key,
   const other = await world.device("Other");
   world.fake.addUser("someone-else");
   const elsewhere = await other.signIn("someone-else");
-  expect((await b.call("POST", "/key", { phrase: elsewhere.phrase })).body).toEqual({ error: "This recovery phrase does not open your synced data." });
+  expect((await b.call("POST", "/key", { phrase: elsewhere.phrase })).body).toEqual({ error: "This recovery phrase does not open your synced data.", code: "phrase-wrong" });
   expect((await b.ok("POST", "/key", { phrase: first.phrase!.toLowerCase().replaceAll("-", " ") })).status).toEqual({ state: "ok", lastOkAt: null });
 
   const c = await world.device("C");
@@ -156,7 +156,7 @@ it("waits out GitHub's rate limit and then syncs", async () => {
   expect(b.store.bot(bot.id)?.name).toBe("Paciente");
 
   world.fake.rateLimit({ times: 1, status: 429, retryAfter: 3600 });
-  expect((await a.sync()).status, "a long wait is left to the runner").toEqual({ state: "error", message: "GitHub asked Edu Bot to wait before syncing again." });
+  expect((await a.sync()).status, "a long wait is left to the runner").toEqual({ state: "error", code: "rate-limited", message: "GitHub asked Edu Bot to wait before syncing again." });
   expect((await a.sync()).status.state).toBe("ok");
 });
 
@@ -195,7 +195,7 @@ it("connects with a pasted token that can open the repo, and refuses one that ca
   const a = await world.device("A");
   const cannot = world.fake.addToken(LOGIN, { repos: [], canCreate: false });
   expect((await a.call("POST", "/token", { token: cannot })).status).toBe(400);
-  expect((await a.call("POST", "/token", { token: "github_pat_not-a-real-one" })).body).toEqual({ error: "GitHub did not accept this sign-in." });
+  expect((await a.call("POST", "/token", { token: "github_pat_not-a-real-one" })).body).toEqual({ error: "GitHub did not accept this sign-in.", code: "token-refused" });
   expect(a.vault.accountSync()).toBeNull();
 
   world.fake.makeRepo(LOGIN, SYNC_REPO);
@@ -207,7 +207,7 @@ it("connects with a pasted token that can open the repo, and refuses one that ca
   world.fake.makeRepo("public-person", SYNC_REPO, { private: false });
   const b = await world.device("B");
   const refused = await b.call("POST", "/token", { token: world.fake.addToken("public-person") });
-  expect(refused).toEqual({ status: 400, body: { error: `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.` } });
+  expect(refused).toEqual({ status: 400, body: { error: `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.`, code: "repo-public" } });
   expect(world.fake.files("public-person", SYNC_REPO).has(KEYCHECK_FILE)).toBe(false);
 });
 
@@ -235,4 +235,71 @@ it("tells the person in one line that device sign-in is not set up yet", async (
   expect(account.view().deviceSignIn).toBe(false);
   await expect(account.startSignIn()).rejects.toThrow("Sign-in with GitHub is not set up in this Edu Bot yet: paste a GitHub token instead.");
   account.close();
+});
+
+it("starts clean with a different GitHub account: the old sync state and key go, the computer and its data stay", async () => {
+  const { devices: [a, b] } = await connected(["A", "B"]);
+  const bot = a.store.createBot({ name: "Mío", soul: "De A.\n" });
+  a.store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Antes del cambio" });
+  await syncAll([a, b], 1);
+  const device = a.device.id;
+  await a.ok("POST", "/disconnect", {});
+
+  world.fake.addUser("otra-cuenta");
+  const fresh = await a.signIn("otra-cuenta");
+  expect(fresh.phrase, "a new account makes a new key").toBeTruthy();
+  expect(fresh.view.device?.id, "the computer keeps its id").toBe(device);
+  expect(fresh.view.devices, "the old account's computers are forgotten").toEqual([]);
+  expect(a.store.bot(bot.id)?.name).toBe("Mío");
+  await a.sync();
+  const other = await world.device("Nuevo");
+  await other.signIn("otra-cuenta");
+  await other.ok("POST", "/key", { phrase: fresh.phrase });
+  await other.sync();
+  expect(other.store.bot(bot.id)?.name, "the first sync sends everything to the new account").toBe("Mío");
+  expect(texts(other, bot.threadId)).toContain("Antes del cambio");
+});
+
+it("lists the other computers by name, and shows and dismisses the (desde X) notices", async () => {
+  const { devices: [a, b] } = await connected(["A", "B"]);
+  const bot = a.store.createBot({ name: "Ventas", soul: "Uno.\n" });
+  await syncAll([a, b]);
+  expect((await a.ok("GET", "")).devices).toEqual([{ id: b.device.id, name: "B" }]);
+  expect((await b.ok("GET", "")).devices).toEqual([{ id: a.device.id, name: "A" }]);
+
+  a.store.patchBot(bot.id, { name: "Ventas A" });
+  b.store.patchBot(bot.id, { name: "Ventas B" });
+  await b.sync();
+  await a.sync();
+  await syncAll([b, a]);
+  const shown = (await b.ok("GET", "")).notices.length ? b : a;
+  const [notice] = (await shown.ok("GET", "")).notices;
+  expect(notice).toEqual({ id: expect.any(String), name: expect.stringMatching(/^Ventas/u), device: shown.name, at: expect.any(Number) });
+  expect((await shown.ok("POST", "/notices/dismiss", { id: notice!.id })).notices).toEqual([]);
+});
+
+it("runs a routine on the computer the person picks, and a manual run on the computer where they asked", async () => {
+  const { devices: [a, b] } = await connected(["A", "B"]);
+  const bot = a.store.createBot({ name: "Rutinas" });
+  const routine = a.routines.create({ name: "Resumen", prompt: "Resume.", botId: bot.id, enabled: true, schedule: { type: "interval", everyMinutes: 60, anchorAt: world.now() + 60_000 } });
+  await syncAll([a, b], 1);
+  expect(b.routines.listRoutines()).toEqual([expect.objectContaining({ id: routine.id, runsOn: a.device.id })]);
+
+  expect((await b.call("POST", "/routine", { routineId: routine.id, runsOn: "not-a-computer" })).body).toMatchObject({ code: "unknown-device" });
+  expect((await b.call("POST", "/routine", { routineId: "missing", runsOn: b.device.id })).body).toMatchObject({ code: "unknown-routine" });
+  await b.ok("POST", "/routine", { routineId: routine.id, runsOn: b.device.id });
+  await syncAll([b, a], 1);
+  expect(a.routines.listRoutines()).toEqual([expect.objectContaining({ id: routine.id, runsOn: b.device.id })]);
+
+  world.advance(2 * 60_000);
+  for (const device of [a, b]) await device.routines.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(a.started, "placed on B, it does not fire on A").toEqual([]);
+  expect(b.started).toEqual([bot.id]);
+
+  a.routines.runNow(routine.id);
+  await new Promise((resolve) => setImmediate(resolve));
+  await a.routines.tick();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(a.started, "a person's run now runs here, wherever the routine runs").toEqual([bot.id]);
 });

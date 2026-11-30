@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -110,6 +110,27 @@ export class SyncFolder {
 
   addNotices(added: readonly SyncNotice[]): void {
     if (added.length) this.write("notices.json", [...this.notices(), ...added].slice(-200));
+  }
+
+  dismissNotice(copy: EntityKey): boolean {
+    const held = this.notices();
+    const kept = held.filter((notice) => notice.copy !== copy);
+    if (kept.length !== held.length) this.write("notices.json", kept);
+    return kept.length !== held.length;
+  }
+
+  /** The other devices by id, with the name each gave itself in its last manifest. */
+  peers(): Record<string, string> {
+    return readJson(join(this.root, "peers.json"), z.record(z.string(), z.string())) ?? {};
+  }
+
+  savePeers(peers: Record<string, string>): void {
+    this.write("peers.json", peers);
+  }
+
+  /** Forgets what this device synced and with whom, as if it had never synced; its id, its policy and the notices stay. */
+  forgetSynced(): void {
+    for (const name of ["state.json", "peers.json", "known"]) rmSync(join(this.root, name), { recursive: true, force: true });
   }
 }
 

@@ -57,6 +57,10 @@ where they belong instead of adding new places.
   A bot gets on with the work; a change that needs undoing gets **Undo**.
   One exception: an Edu canonical proposal waits on a card and in the bot's
   Memory settings, because Edu lets only a person accept a canonical note.
+  A second: account sync asks in Settings, on the computer that holds the
+  sync key, before it gives that key to another of the person's computers,
+  and says in one line that local data stays before it disconnects. The key
+  opens everything synced, so only a person may hand it over.
 - **Bots set themselves up.** A new bot asks its questions in chat
   (`/setup`). Don't add form fields for things the bot can learn by asking.
 - **Simple mode comes first.** It is the default for new installs. Design the
