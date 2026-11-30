@@ -73,7 +73,7 @@ export function SidebarSyncPrompt({ icons, onOpened }: { icons: boolean; onOpene
         </button>
         {!signedOut && <button type="button" data-sidebar-sync-hide="" aria-label={t("accountSync.dismiss")} title={t("accountSync.dismiss")}
           onClick={() => { hideHere(); setHidden(true); }}
-          className="grid size-6 shrink-0 place-items-center rounded-full text-ink-tertiary opacity-0 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover/sync:opacity-100">
+          className="grid size-6 shrink-0 place-items-center rounded-full text-ink-tertiary opacity-0 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover/sync:opacity-100 touch:opacity-100">
           <X size={14} aria-hidden="true" />
         </button>}
       </div>
