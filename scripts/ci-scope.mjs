@@ -36,6 +36,8 @@ export const AREA_CHECKS = {
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
+  // The website GitHub Pages serves, and the workflow that publishes it: no CI job reads either.
+  site: [],
   // The relay is its own package with its own lockfile; nothing outside relay/ reaches it except the shared vectors,
   // which it keeps a pinned copy of.
   relay: ["relay"],
@@ -235,6 +237,7 @@ const AREAS = [
   [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
   [/^cloudflare\/control-plane\//, "control-plane"],
   [/^announcements\//, "announcements"],
+  [/^site\/|^\.github\/workflows\/pages\.yml$/, "site"],
   [/^relay\//, "relay"],
 ];
 

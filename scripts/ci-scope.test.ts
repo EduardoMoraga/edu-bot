@@ -141,6 +141,12 @@ describe("CI path scope", () => {
     expect(selectCiScope(["announcements/announcements.json", "docs/announcements.md"])).toEqual({ areas: ["announcements", "docs"], checks: ["docs-tests"] });
   });
 
+  it("runs nothing beyond static for the website and the workflow that publishes it", () => {
+    expect(selectCiScope(["site/index.html", "site/privacy.html", "site/style.css", ".github/workflows/pages.yml"]))
+      .toEqual({ areas: ["site"], checks: [] });
+    expect(selectCiScope([".github/workflows/release.yml"])).toEqual(FULL_SCOPE);
+  });
+
   it("runs only the control-plane job for the control plane", () => {
     expect(selectCiScope(["cloudflare/control-plane/src/index.ts"])).toEqual({ areas: ["control-plane"], checks: ["control-plane"] });
   });

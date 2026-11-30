@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Edu Bot</title>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="#172554" stroke="#5B78C1" stroke-width="24"/>
+  <path fill="#F0F5FF" d="M307 286h410v100H414v77h240v98H414v77h166v100H307z"/>
+  <path fill="#75E3C5" d="M623 638h94v100h-94z"/>
+</svg>
