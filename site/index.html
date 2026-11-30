@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edu Bot</title>
+  <meta name="description" content="Edu Bot is a free, open-source desktop app that runs AI bots on your own computer.">
+  <link rel="icon" href="app-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img src="app-icon.svg" alt="">
+    <a href="./">Edu Bot</a>
+  </header>
+
+  <main>
+    <h1>AI bots that run on your own computer</h1>
+    <p class="lead">
+      Edu Bot is a free, open-source desktop app for Windows, Linux and macOS. You create bots, give them
+      instructions, skills and routines, and chat with them. They run on your computer, with the AI engines and
+      accounts you choose.
+    </p>
+    <p>
+      <a class="button" href="https://github.com/EduardoMoraga/edu-bot/releases/latest">Download</a>
+      <a class="button plain" href="https://github.com/EduardoMoraga/edu-bot">Source code</a>
+    </p>
+
+    <h2>Your data stays with you</h2>
+    <p>
+      Your bots, chats, memory and settings are kept in a folder on your computer. Edu Bot sends no usage analytics and
+      no crash reports, and its developers run no server that receives your data. Every service the app can contact,
+      and when, is listed in <a href="https://github.com/EduardoMoraga/edu-bot/blob/main/docs/edu-bot/network.md">Network</a>.
+    </p>
+
+    <h2>Account sync with Google or GitHub</h2>
+    <div class="box">
+      <p>
+        If you have more than one computer, Edu Bot can keep your bots the same on all of them. It is off until you
+        turn it on. You sign in with an account you already have, and that account is where the synced copy is kept:
+      </p>
+      <ul>
+        <li>
+          <strong>Google:</strong> a hidden Edu Bot folder in your Google Drive. Edu Bot asks Google only for that
+          folder (<code>drive.appdata</code>) and for your email address, to show which account is connected. It
+          cannot see any other file in your Drive.
+        </li>
+        <li><strong>GitHub:</strong> a private repository of yours named <code>edu-bot-sync</code>.</li>
+      </ul>
+      <p>
+        Everything synced is encrypted on your computer before it is sent, with a key only your computers hold. Google
+        and GitHub store only the encrypted copy. API keys and passwords are never synced.
+      </p>
+    </div>
+    <p>
+      How Edu Bot handles this data, and how to remove it, is in the <a href="privacy.html">privacy policy</a>.
+      The <a href="https://github.com/EduardoMoraga/edu-bot/blob/main/docs/edu-bot/account-sync.md">account sync guide</a>
+      explains how to set it up.
+    </p>
+  </main>
+
+  <footer>
+    <p>
+      <a href="privacy.html">Privacy policy</a> ·
+      <a href="https://github.com/EduardoMoraga/edu-bot">GitHub</a> ·
+      <a href="https://github.com/EduardoMoraga/edu-bot/issues">Contact</a>
+    </p>
+    <p>
+      Edu Bot is licensed under Apache-2.0. It is a fork of
+      <a href="https://github.com/milind-soni/OpenMausBot">OpenMausBot</a> and is not affiliated with that project.
+    </p>
+  </footer>
+</body>
+</html>

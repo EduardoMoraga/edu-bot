@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edu Bot privacy policy</title>
+  <meta name="description" content="How the Edu Bot desktop app handles your data, including Google and GitHub account sync.">
+  <link rel="icon" href="app-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img src="app-icon.svg" alt="">
+    <a href="./">Edu Bot</a>
+  </header>
+
+  <main>
+    <h1>Privacy policy</h1>
+    <p class="meta">Effective 30 November 2026</p>
+    <p>
+      This policy covers the Edu Bot desktop app and this website. Edu Bot is a free, open-source app published from
+      the GitHub account <a href="https://github.com/EduardoMoraga">EduardoMoraga</a>. Its source code is public at
+      <a href="https://github.com/EduardoMoraga/edu-bot">github.com/EduardoMoraga/edu-bot</a>, so everything below can
+      be checked in the code.
+    </p>
+
+    <h2>What we collect</h2>
+    <p>
+      Nothing. Edu Bot's developers run no server that receives your data. The app sends no usage analytics and no
+      crash reports. This website sets no cookies and has no analytics; it is hosted by GitHub Pages, which keeps its
+      own server logs under GitHub's privacy statement.
+    </p>
+    <p>
+      Your bots, chats, memory, settings and keys are kept in Edu Bot's data folder (<code>~/.edubot</code>) on your
+      computer.
+    </p>
+
+    <h2>Services the app contacts</h2>
+    <p>
+      On Windows and Linux the app checks this project's GitHub releases for updates. At start it reads a few public
+      lists of AI models and versions. Everything else is contacted only when you use a feature that needs it: the AI
+      providers you add, the accounts you connect, the websites your bots visit. Those services receive what you send
+      them and handle it under their own policies. The full list, with when each is contacted, is in
+      <a href="https://github.com/EduardoMoraga/edu-bot/blob/main/docs/edu-bot/network.md">Network</a>.
+    </p>
+
+    <h2>Account sync with Google</h2>
+    <p>
+      Account sync is optional and off until you press <strong>Continue with Google</strong> in Settings → Your
+      account → Sync your computers. Edu Bot then asks Google for:
+    </p>
+    <ul>
+      <li>
+        <code>openid</code> and <code>email</code>: your Google account's id and email address. Edu Bot shows the
+        email so you know which account is connected, and uses the id to notice when you connect a different account.
+      </li>
+      <li>
+        <code>drive.appdata</code>: a hidden folder in your Google Drive that only Edu Bot can see. Edu Bot cannot see,
+        open or change any other file in your Drive.
+      </li>
+    </ul>
+    <p>
+      Edu Bot stores in that folder your bots and their instructions, skills, rooms, routines, memory files and chats.
+      Each of these is encrypted on your computer before it is sent, with a key that only your computers hold, so
+      Google stores only the encrypted copy. Two kinds of small file are not encrypted: a format marker that holds a
+      version number, and for each of your computers a list of its files. Those lists contain random identifiers and
+      hashes, not the names or contents of your bots or chats.
+    </p>
+    <p>
+      The encryption key is shown to you once, as a recovery phrase. It is never sent to Google, to GitHub or to us; it
+      only travels, encrypted, from one of your computers to another when you approve it. API keys, tokens and passwords
+      are never synced, not even encrypted.
+    </p>
+    <p>
+      Google gives Edu Bot a sign-in token, which Edu Bot keeps in an encrypted vault on your computer and sends only
+      to Google. Your email address and account id are kept there too.
+    </p>
+    <h3>How Edu Bot uses Google user data</h3>
+    <p>
+      Edu Bot uses the data it receives from Google only to sync your own Edu Bot data between your own computers, and
+      to show which account is connected. It does not use it for advertising, does not sell it, does not transfer it to
+      anyone, and no person reads it. Edu Bot's use and transfer to any other app of information received from Google
+      APIs will adhere to the
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+      including the Limited Use requirements.
+    </p>
+
+    <h2>Account sync with GitHub</h2>
+    <p>
+      If you press <strong>Continue with GitHub</strong> instead, Edu Bot keeps the same encrypted data in a private
+      repository of yours named <code>edu-bot-sync</code>, and refuses to use it if it is public. Only
+      <code>format.json</code>, which holds the format version, is not encrypted. GitHub's sign-in can only ask for
+      access to all your repositories (the <code>repo</code> scope); Edu Bot reads and writes only
+      <code>edu-bot-sync</code>. If you prefer, you can paste a token limited to that one repository instead. The token
+      is kept in an encrypted vault on your computer and sent only to GitHub.
+    </p>
+
+    <h2>Removing your data</h2>
+    <ul>
+      <li><strong>Disconnect</strong> in Settings → Your account removes the Google or GitHub sign-in from that computer.</li>
+      <li>
+        To revoke Edu Bot's access: on Google, open
+        <a href="https://myaccount.google.com/connections">your Google account's third-party connections</a>; on
+        GitHub, open Settings → Applications → Authorized OAuth Apps.
+      </li>
+      <li>
+        To delete the synced copy: in Google Drive, open Settings → Manage apps → Edu Bot → Options → Delete hidden app
+        data; on GitHub, delete the <code>edu-bot-sync</code> repository.
+      </li>
+      <li>To delete everything on a computer, uninstall Edu Bot and delete its data folder, <code>~/.edubot</code>.</li>
+    </ul>
+
+    <h2>Changes</h2>
+    <p>
+      This policy changes with the app. Every change is recorded in the
+      <a href="https://github.com/EduardoMoraga/edu-bot/commits/main/site/privacy.html">history of this page</a>.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      Questions or requests: open an issue at
+      <a href="https://github.com/EduardoMoraga/edu-bot/issues">github.com/EduardoMoraga/edu-bot/issues</a>.
+    </p>
+  </main>
+
+  <footer>
+    <p>
+      <a href="./">Edu Bot</a> ·
+      <a href="https://github.com/EduardoMoraga/edu-bot">GitHub</a> ·
+      <a href="https://github.com/EduardoMoraga/edu-bot/issues">Contact</a>
+    </p>
+  </footer>
+</body>
+</html>
