@@ -1,23 +1,13 @@
 import { z } from "zod";
 
+import { ProviderError, type ProviderTrouble } from "./provider.ts";
 import { FORMAT_FILE, KEYCHECK_FILE, layout, mapLimit, TransportRefused, type SyncFile, type SyncTransport } from "./transport.ts";
 
 export interface GitHubHosts { api: string; web: string }
 export const GITHUB: GitHubHosts = { api: "https://api.github.com", web: "https://github.com" };
 export const SYNC_REPO = "edu-bot-sync";
 
-export type GitHubTrouble = "signed-out" | "offline" | "rate-limited" | "refused" | "public-repo";
-
-/** Every failure talking to GitHub. Messages are one plain line and never hold the token. */
-export class GitHubError extends Error {
-  readonly trouble: GitHubTrouble;
-  readonly retryAt: number | undefined;
-  constructor(trouble: GitHubTrouble, message: string, retryAt?: number) {
-    super(message);
-    this.trouble = trouble;
-    this.retryAt = retryAt;
-  }
-}
+export const gitHubError = (trouble: ProviderTrouble, message: string, retryAt?: number) => new ProviderError("github", trouble, message, retryAt);
 
 export interface GitHubOptions {
   token: string;
@@ -61,16 +51,16 @@ export function gitHubApi({ token, hosts = GITHUB, fetch: send = fetch, sleep = 
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           });
         } catch {
-          throw new GitHubError("offline", "GitHub cannot be reached from this computer.");
+          throw gitHubError("offline", "GitHub cannot be reached from this computer.");
         }
-        if (response.status === 401) throw new GitHubError("signed-out", "GitHub signed this computer out. Connect again.");
+        if (response.status === 401) throw gitHubError("signed-out", "GitHub signed this computer out. Connect again.");
         const wait = rateLimitWait(response, now());
         if (wait !== null) {
-          if (wait > LONGEST_WAIT_MS || tries >= RATE_LIMIT_TRIES) throw new GitHubError("rate-limited", "GitHub asked Edu Bot to wait before syncing again.", now() + wait);
+          if (wait > LONGEST_WAIT_MS || tries >= RATE_LIMIT_TRIES) throw gitHubError("rate-limited", "GitHub asked Edu Bot to wait before syncing again.", now() + wait);
           await sleep(wait);
           continue;
         }
-        if (response.status >= 500) throw new GitHubError("offline", "GitHub is not answering right now.");
+        if (response.status >= 500) throw gitHubError("offline", "GitHub is not answering right now.");
         const text = await response.text();
         let parsed: unknown = null;
         try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
@@ -81,9 +71,9 @@ export function gitHubApi({ token, hosts = GITHUB, fetch: send = fetch, sleep = 
 }
 
 function expectBody<T>(answer: { status: number; body: unknown }, ok: readonly number[], schema: z.ZodType<T>, what: string): T {
-  if (!ok.includes(answer.status)) throw new GitHubError("refused", `GitHub refused to ${what} (${answer.status}).`);
+  if (!ok.includes(answer.status)) throw gitHubError("refused", `GitHub refused to ${what} (${answer.status}).`);
   const parsed = schema.safeParse(answer.body);
-  if (!parsed.success) throw new GitHubError("refused", `GitHub answered in an unexpected way when asked to ${what}.`);
+  if (!parsed.success) throw gitHubError("refused", `GitHub answered in an unexpected way when asked to ${what}.`);
   return parsed.data;
 }
 
@@ -110,7 +100,7 @@ export async function openSyncRepo(api: GitHubApi, login: string): Promise<SyncR
     ? expectBody(await api.call("POST", "/user/repos", { name: SYNC_REPO, private: true, auto_init: true, description: "Edu Bot account sync. Every file is encrypted on your computers." }), [201], repoSchema,
       `create the private repo ${SYNC_REPO}; give the token access to a private repo named ${SYNC_REPO}`)
     : expectBody(found, [200], repoSchema, `open the repo ${SYNC_REPO}`);
-  if (!repo.private) throw new GitHubError("public-repo", `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.`);
+  if (!repo.private) throw gitHubError("public-repo", `The GitHub repo ${SYNC_REPO} is public. Make it private on GitHub, then connect again.`);
   return { owner: repo.owner.login, name: repo.name, branch: repo.default_branch };
 }
 
@@ -139,7 +129,7 @@ export function gitHubTransport(api: GitHubApi, repo: SyncRepo, device: string):
     const commit = expectBody(ref, [200], refSchema, "read the sync branch").object.sha;
     const tree = expectBody(await api.call("GET", `${base}/commits/${commit}`), [200], commitSchema, "read the newest sync commit").tree.sha;
     const listing = expectBody(await api.call("GET", `${base}/trees/${tree}?recursive=1`), [200], treeSchema, "list the synced files");
-    if (listing.truncated) throw new GitHubError("refused", "The sync repo holds more files than GitHub lists at once.");
+    if (listing.truncated) throw gitHubError("refused", "The sync repo holds more files than GitHub lists at once.");
     return { commit, tree, files: new Map(listing.tree.filter((entry) => entry.type === "blob").map((entry) => [entry.path, entry.sha])) };
   }
 
@@ -197,7 +187,7 @@ export function gitHubTransport(api: GitHubApi, repo: SyncRepo, device: string):
         }
         await api.sleep(100 * tries + Math.floor(Math.random() * 400));
       }
-      throw new GitHubError("offline", "Other computers kept syncing at the same moment; this one tries again soon.");
+      throw gitHubError("offline", "Other computers kept syncing at the same moment; this one tries again soon.");
     },
   };
 }

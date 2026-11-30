@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, randomUUID, type KeyObject } from "node:crypto";
 
-import type { AccountSyncKeyAsk, KeyHandoffCollected, KeyHandoffRequest, SealedSyncKey } from "../../shared/account-sync.ts";
+import type { AccountSyncKeyAsk, AccountSyncProvider, KeyHandoffCollected, KeyHandoffRequest, SealedSyncKey } from "../../shared/account-sync.ts";
 
 export const HANDOFF_TTL_MS = 5 * 60_000;
 const MAX_ASKS = 4;
@@ -71,7 +71,7 @@ export type GiverRefusal = "handoff-no-key" | "handoff-other-account" | "handoff
 
 /** The computer that holds the key: asks wait for the person's answer here, and each expires after five minutes. An ask
  * is collected once, by the Tailscale node that made it. */
-export function keyGiver(deps: { held: () => { key: Buffer; userId: number } | null; now?: () => number; log?: (line: string) => void }) {
+export function keyGiver(deps: { held: () => { key: Buffer; provider: AccountSyncProvider; accountId: string } | null; now?: () => number; log?: (line: string) => void }) {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? (() => {});
   const asks = new Map<string, Ask>();
@@ -82,7 +82,7 @@ export function keyGiver(deps: { held: () => { key: Buffer; userId: number } | n
       sweep();
       const held = deps.held();
       if (!held) return { ok: false, code: "handoff-no-key" };
-      if (held.userId !== request.userId) return { ok: false, code: "handoff-other-account" };
+      if (held.provider !== request.provider || held.accountId !== request.accountId) return { ok: false, code: "handoff-other-account" };
       for (const [id, ask] of asks) if (ask.node === node) asks.delete(id);
       if (asks.size >= MAX_ASKS) return { ok: false, code: "handoff-busy" };
       const ask: Ask = { id: randomUUID(), node, name: request.name, publicKey: request.publicKey, expiresAt: now() + HANDOFF_TTL_MS, answer: null };

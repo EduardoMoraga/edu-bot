@@ -84,6 +84,8 @@ await build({
   logLevel: "info",
   plugins: [yamlEsmPlugin, serverLocalePlugin],
   banner: NODE_REQUIRE,
+  // Security: the Google client secret comes only from the release build's environment (an Actions secret), never the repo.
+  define: { __EDU_BOT_GOOGLE_CLIENT_SECRET__: JSON.stringify(process.env.EDU_BOT_GOOGLE_CLIENT_SECRET?.trim() ?? "") },
 });
 
 // External MCP clients launch this as an independent stdio process, so release

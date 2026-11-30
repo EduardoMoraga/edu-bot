@@ -2,13 +2,14 @@ import { z } from "zod";
 
 import type { AccountSyncErrorCode } from "../../shared/account-sync.ts";
 import { ownerOrAdmin } from "../request-auth.ts";
-import { AccountSyncRefusal, GITHUB_CODES, type AccountSync } from "../sync/account.ts";
-import { GitHubError } from "../sync/github.ts";
+import { AccountSyncRefusal, type AccountSync } from "../sync/account.ts";
+import { ProviderError, providerCode } from "../sync/provider.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const ACCOUNT_SYNC_PATH = "/api/account-sync";
 
 const id = z.string().min(1).max(200);
+const signInSchema = z.object({ provider: z.enum(["google", "github"]), language: z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u).optional() }).strict();
 const tokenSchema = z.object({ token: z.string().trim().min(1).max(500) }).strict();
 const keySchema = z.object({ phrase: z.string().min(1).max(200) }).strict();
 const policySchema = z.object({ work: z.boolean(), chatsFromHere: z.array(id).max(500) }).strict();
@@ -42,8 +43,9 @@ export function createAccountSyncRoutes(deps: { account: AccountSync | null }): 
         return result.data;
       };
       switch (action) {
-        case "/github/start": return json(res, 200, await account.startSignIn());
-        case "/github/poll": return json(res, 200, await account.pollSignIn());
+        case "/signin/start": { const ask = parsed(signInSchema, "Send the provider: google or github."); return json(res, 200, await account.startSignIn(ask.provider, ask.language)); }
+        case "/signin/poll": return json(res, 200, await account.pollSignIn());
+        case "/signin/cancel": return json(res, 200, account.cancelSignIn());
         case "/token": return json(res, 200, await account.connectWithToken(parsed(tokenSchema, "Paste a GitHub token.").token));
         case "/key": return json(res, 200, await account.enterKey(parsed(keySchema, "Type the recovery phrase.").phrase));
         case "/policy": return json(res, 200, account.setPolicy(parsed(policySchema, "Send work (true or false) and chatsFromHere (bot ids).")));
@@ -58,7 +60,7 @@ export function createAccountSyncRoutes(deps: { account: AccountSync | null }): 
       }
     } catch (error) {
       if (error instanceof AccountSyncRefusal) return send(refuse(error.status, error.code, error.message));
-      if (error instanceof GitHubError) return send(refuse(error.trouble === "offline" || error.trouble === "rate-limited" ? 503 : 400, GITHUB_CODES[error.trouble], error.message));
+      if (error instanceof ProviderError) return send(refuse(error.trouble === "offline" || error.trouble === "rate-limited" ? 503 : 400, providerCode(error), error.message));
       throw error;
     }
   };
