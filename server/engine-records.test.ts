@@ -217,6 +217,13 @@ describe("what of an earlier run is still running", () => {
     expect(leftBehind([row(10, { start: at(3), env: null }), row(11, { pgid: 10, sid: 10, start: at(4) })], tag, leaders, self)).toEqual([]);
   });
 
+  it.skipIf(process.platform === "linux")("knows a leader by a macOS start whose one-digit day ps padded with a second space", () => {
+    const padded = "Tue Dec  1 02:13:53 2026";
+    const listed = { ...row(10, { start: "Tue Dec 1 02:13:53 2026" }) };
+    const before = { ...self, start: "Tue Dec  1 03:00:00 2026" };
+    expect(leftBehind([listed, row(11, { pgid: 10, sid: 10, start: listed.start })], tag, new Map([[10, { start: padded, at: null }]]), before).sort()).toEqual([10, 11]);
+  });
+
   it("never takes what started after this server, nor what carries this server's own tag", () => {
     expect(leftBehind([row(10, { start: at(40) }), row(11, { pgid: 10, sid: 10, start: at(41) })], tag, new Map([[10, { start: at(40), at: null }]]), self)).toEqual([]);
     expect(leftBehind([row(11, { pgid: 10, sid: 10, env: env(self.tag) })], tag, leaders, self)).toEqual([]);
