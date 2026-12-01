@@ -13,6 +13,9 @@ It is off until you connect. An Edu Bot that never connects behaves exactly as b
 
 ## Connect the first computer
 
+Until a computer is connected, the sidebar says **Sync your computers · Not connected** with **Connect**; you can hide
+it on that computer.
+
 1. Open **Settings → Your account → Sync your computers**. It only shows in this computer's own desktop window.
 2. Press **Continue with Google** and sign in on the page your browser opens, or press **Continue with GitHub** and
    type the code on the GitHub page it opens.
@@ -67,6 +70,20 @@ missing**. You can give it the key in two ways:
   is kept as a copy named "‹name› (desde ‹computer›)". A notice in Sync your computers tells you, with **Dismiss**.
 - **Memory files** merge their lines.
 - **Something deleted** on one computer is deleted on the others.
+
+## One list of bots
+
+Once your computers sync, each one has every bot, so the app shows one list:
+
+- **The same bot on two computers.** If each computer had its own bot with the same name (say Rugol), sync shows both,
+  and Sync your computers and the sidebar say **Repeated bots: Rugol**. Pick the one to keep and press **Make them
+  one**: it keeps its name, instructions and settings, and gets every conversation, memory file and skill of the other,
+  its routines and its place in rooms. The other one is deleted on every computer. **They're different** keeps both, on
+  that computer. Both computers sync right before and after, so no new message is left behind.
+- **Your other computers in the rail.** A server you saved by hand that is one of your computers syncing with this one
+  (matched by its Edu Bot id, which each computer tells the others in its encrypted sync data) gets no circle on the
+  left: its bots are here already. It comes back if sync is turned off or signed out, and it stays while it is the
+  place on screen.
 
 ## Routines: Runs on
 

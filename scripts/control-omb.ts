@@ -213,6 +213,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.OMB_TEST_GITHUB_ORIGIN = parentEnv.OMB_TEST_GITHUB_ORIGIN;
     if (parentEnv.OMB_GITHUB_CLIENT_ID) childEnv.OMB_GITHUB_CLIENT_ID = parentEnv.OMB_GITHUB_CLIENT_ID;
   }
+  // A test against the real GitHub syncs only through a repo named edu-bot-sync-…, never the person's own edu-bot-sync.
+  if (/^edu-bot-sync-[a-z0-9-]{1,40}$/.test(parentEnv.OMB_GITHUB_SYNC_REPO ?? "")) childEnv.OMB_GITHUB_SYNC_REPO = parentEnv.OMB_GITHUB_SYNC_REPO;
   // Nor the real Google: only a loopback fake (server/testing/fake-google.ts), with its client id and secret.
   if (/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(parentEnv.OMB_TEST_GOOGLE_ORIGIN ?? "")) {
     childEnv.OMB_TEST_GOOGLE_ORIGIN = parentEnv.OMB_TEST_GOOGLE_ORIGIN;

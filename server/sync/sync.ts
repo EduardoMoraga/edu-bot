@@ -43,6 +43,8 @@ export interface SyncOptions extends LocalDeps {
   key: SyncKey;
   /** This device's name the first time it syncs; its host name otherwise. */
   deviceName?: string;
+  /** This data folder's environment id, said in its manifest. */
+  environmentId?: string;
   now?: () => number;
 }
 
@@ -56,7 +58,7 @@ export interface SyncResult {
   waiting: number;
 }
 
-interface Remote { device: string; name: string; newest: Hlc | null; records: SyncRecord[]; chunks: ChatChunk[] }
+interface Remote { device: string; name: string; environment?: string; newest: Hlc | null; records: SyncRecord[]; chunks: ChatChunk[] }
 
 /** The clear format file and the sealed keycheck: written once, by the computer that made the key. */
 export const rootFiles = (key: SyncKey): SyncFile[] => [{ path: FORMAT_FILE, bytes: encode(SYNC_FORMAT) }, { path: KEYCHECK_FILE, bytes: sealKeycheck(key, KEYCHECK_FILE) }];
@@ -89,7 +91,7 @@ async function readRemotes(transport: SyncTransport, key: SyncKey, me: string, s
   const wanted: Array<{ remote: Remote; path: string }> = [];
   for (const { path, manifest } of manifests.filter((held) => held !== null)) {
     const device = manifest.device;
-    const remote: Remote = { device, name: manifest.name, newest: null, records: [], chunks: [] };
+    const remote: Remote = { device, name: manifest.name, ...(manifest.environment ? { environment: manifest.environment } : {}), newest: null, records: [], chunks: [] };
     for (const entry of manifest.entries) {
       remote.newest = laterHlc(remote.newest, entry.hlc);
       if (seen[device] && entry.hlc <= seen[device]!) continue;
@@ -259,6 +261,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
   const { remotes, listed } = await readRemotes(options.transport, options.key, device.id, state.seen);
 
   folder.savePeers(Object.fromEntries(remotes.map((remote) => [remote.device, remote.name])));
+  folder.savePeerEnvironments(Object.fromEntries(remotes.flatMap((remote) => (remote.environment ? [[remote.device, remote.environment]] : []))));
   local.placeRoutines(device.id);
   const run = new Run({ local, folder, state, me: device.id, name: device.name, policy: folder.policy(), now: options.now ?? Date.now });
   run.collect();
@@ -276,7 +279,8 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
   state.clock = run.clock.current;
   folder.saveState(state);
   folder.addNotices(run.notices);
-  if (listed && !records.length && !chunks.length && !rootFiles.length) return { wrote: 0, applied: run.applied, notices: run.notices, waiting: held.size };
+  const announce = options.environmentId !== undefined && state.announced !== options.environmentId;
+  if (listed && !records.length && !chunks.length && !rootFiles.length && !announce) return { wrote: 0, applied: run.applied, notices: run.notices, waiting: held.size };
 
   const files: SyncFile[] = [...rootFiles];
   const published = { ...state.published }, written = [...state.chunks];
@@ -291,9 +295,9 @@ export async function syncOnce(options: SyncOptions): Promise<SyncResult> {
     put(path, chunk);
     written.push({ path, hlc: chunk.hlc });
   }
-  put(layout.manifest(device.id), { device: device.id, name: device.name, entries: [...Object.values(published), ...written] } satisfies Manifest);
+  put(layout.manifest(device.id), { device: device.id, name: device.name, ...(options.environmentId ? { environment: options.environmentId } : {}), entries: [...Object.values(published), ...written] } satisfies Manifest);
   await options.transport.writeOwn(files);
-  Object.assign(state, { published, chunks: written, outbox: { records: [], chunks: [] } });
+  Object.assign(state, { published, chunks: written, outbox: { records: [], chunks: [] }, ...(options.environmentId ? { announced: options.environmentId } : {}) });
   folder.saveState(state);
   return { wrote: files.length, applied: run.applied, notices: run.notices, waiting: held.size };
 }

@@ -60,6 +60,16 @@ export type AccountSyncErrorCode =
 /** A "(desde X)" copy that sync made because one thing was changed on two computers at once. `id` dismisses it. */
 export interface AccountSyncNotice { id: string; name: string; device: string; at: number }
 
+/** Bots with one name: each with its conversations that hold messages and when it was last used (null: never). */
+export interface AccountSyncDuplicate { name: string; bots: Array<{ id: string; name: string; title?: string; chats: number; lastAt: number | null }> }
+
+/** POST /api/account-sync/merge: `merge` become part of `keep`, which keeps its name, instructions and settings. */
+export interface AccountSyncMergeRequest { keep: string; merge: string[] }
+/** POST /api/account-sync/duplicates/dismiss: these bots stay apart, and are not offered as one again on this computer. */
+export interface AccountSyncKeepApartRequest { ids: string[] }
+/** What a merge carried over to the kept bot. */
+export interface AccountSyncMerged { view: AccountSyncView; chats: number; memory: number; skills: number; routines: number; rooms: number }
+
 /** Another computer asking this one for the sync key, until the person answers or `expiresAt`. */
 export interface AccountSyncKeyAsk { id: string; name: string; expiresAt: number }
 
@@ -77,9 +87,11 @@ export interface AccountSyncView {
   policy: AccountSyncPolicy;
   /** The sign-ins this build has an app registered for. GitHub without one still connects with a pasted token. */
   providers: Record<AccountSyncProvider, boolean>;
-  /** The other computers that sync with this one, as their last sync named them. */
-  devices: Array<{ id: string; name: string }>;
+  /** The other computers that sync with this one, as their last sync named them; `environmentId` once one said it. */
+  devices: Array<{ id: string; name: string; environmentId?: string }>;
   notices: AccountSyncNotice[];
+  /** Bots of the same name, one from each computer, offered as one while this computer syncs. */
+  duplicates: AccountSyncDuplicate[];
   /** Asks for the sync key that wait for the person's answer on this computer. */
   keyAsks: AccountSyncKeyAsk[];
   /** This computer's own ask for the key, until the other computer answers it. */

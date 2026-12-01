@@ -16,6 +16,8 @@ const policySchema = z.object({ work: z.boolean(), chatsFromHere: z.array(id).ma
 const dismissSchema = z.object({ id }).strict();
 const routineSchema = z.object({ routineId: id, runsOn: z.string().regex(/^[\w-]{1,64}$/u) }).strict();
 const askSchema = z.object({ computer: id }).strict();
+const mergeSchema = z.object({ keep: id, merge: z.array(id).min(1).max(20) }).strict();
+const apartSchema = z.object({ ids: z.array(id).min(2).max(21) }).strict();
 const answerSchema = z.object({ id, give: z.boolean() }).strict();
 
 const refuse = (status: number, code: AccountSyncErrorCode, error: string) => ({ status, body: { error, code } });
@@ -54,6 +56,8 @@ export function createAccountSyncRoutes(deps: { account: AccountSync | null }): 
         case "/handoff/ask": return json(res, 200, await account.askKey(parsed(askSchema, "Send the computer's id.").computer));
         case "/handoff/check": return json(res, 200, await account.checkAsk());
         case "/handoff/answer": { const ask = parsed(answerSchema, "Send the ask's id and give (true or false)."); return json(res, 200, account.answerAsk(ask.id, ask.give)); }
+        case "/merge": { const ask = parsed(mergeSchema, "Send keep (a bot id) and merge (the bot ids to make part of it)."); return json(res, 200, await account.mergeBots(ask.keep, ask.merge)); }
+        case "/duplicates/dismiss": return json(res, 200, account.keepApart(parsed(apartSchema, "Send ids: the bots to keep apart.").ids));
         case "/sync-now": return json(res, 200, await account.syncNow());
         case "/disconnect": return json(res, 200, account.disconnect());
         default: return send(refuse(404, "bad-request", "no such account sync action"));

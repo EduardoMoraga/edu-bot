@@ -44,7 +44,7 @@ export async function accountWorld() {
       dataDir: made.data, local: { store: made.store, routines: made.routines, pathRoot: options.pathRoot, busy: (threadId) => busy.has(threadId) },
       vault, fetch, now, log: (line) => logs.push(line), github: { hosts: fake.hosts, clientId: "Iv1.fake-edu-bot" },
       google: { hosts: google.hosts, clientId: FAKE_GOOGLE_CLIENT.id, clientSecret: FAKE_GOOGLE_CLIENT.secret, signInMs: options.googleSignInMs },
-      sleep: async (ms) => { waits.push(ms); }, tailnetPeers: options.tailnetPeers,
+      sleep: async (ms) => { waits.push(ms); }, tailnetPeers: options.tailnetPeers, environmentId: `env-${name.toLowerCase()}`,
     });
     const routes = made.createAccountSyncRoutes({ account });
     const peer = createAccountSyncPeerRoute({ account, unavailable: null, log: (line) => logs.push(line),

@@ -330,8 +330,8 @@ it("lists the other computers by name, and shows and dismisses the (desde X) not
   const { devices: [a, b] } = await connected(["A", "B"]);
   const bot = a.store.createBot({ name: "Ventas", soul: "Uno.\n" });
   await syncAll([a, b]);
-  expect((await a.ok("GET", "")).devices).toEqual([{ id: b.device.id, name: "B" }]);
-  expect((await b.ok("GET", "")).devices).toEqual([{ id: a.device.id, name: "A" }]);
+  expect((await a.ok("GET", "")).devices, "each with the environment id its descriptor says").toEqual([{ id: b.device.id, name: "B", environmentId: "env-b" }]);
+  expect((await b.ok("GET", "")).devices).toEqual([{ id: a.device.id, name: "A", environmentId: "env-a" }]);
 
   a.store.patchBot(bot.id, { name: "Ventas A" });
   b.store.patchBot(bot.id, { name: "Ventas B" });

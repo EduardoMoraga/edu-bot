@@ -20,7 +20,7 @@ const { runsElsewhereLine, syncPlaces, useRunsOnChoice } = await import("./Routi
 let host: HTMLDivElement;
 let root: Root;
 const synced: AccountSyncView = { status: { state: "ok", lastOkAt: 1 }, account: { provider: "github", label: "edu" }, device: { id: "d-here", name: "omarchy" }, policy: { work: false, chatsFromHere: [] }, providers: { google: true, github: true },
-  devices: [{ id: "d-mac", name: "MacBook" }], notices: [], keyAsks: [], asking: null };
+  devices: [{ id: "d-mac", name: "MacBook" }], notices: [], duplicates: [], keyAsks: [], asking: null };
 
 beforeEach(() => {
   setLocale("es");

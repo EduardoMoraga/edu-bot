@@ -1,4 +1,4 @@
-import { ACCOUNT_SYNC_PROVIDER_NAMES as PROVIDER_NAMES, type AccountSyncConnected, type AccountSyncErrorCode, type AccountSyncHandoffCheck, type AccountSyncPoll, type AccountSyncPolicy, type AccountSyncProvider, type AccountSyncSignIn, type AccountSyncStatus, type AccountSyncView, type KeyHandoffAsked, type KeyHandoffCollected, type KeyHandoffRequest } from "../../shared/account-sync.ts";
+import { ACCOUNT_SYNC_PROVIDER_NAMES as PROVIDER_NAMES, type AccountSyncConnected, type AccountSyncMerged, type AccountSyncErrorCode, type AccountSyncHandoffCheck, type AccountSyncPoll, type AccountSyncPolicy, type AccountSyncProvider, type AccountSyncSignIn, type AccountSyncStatus, type AccountSyncView, type KeyHandoffAsked, type KeyHandoffCollected, type KeyHandoffRequest } from "../../shared/account-sync.ts";
 import type { AccountSyncSecrets, VaultStore } from "../vault-store.ts";
 import type { GitHubHosts } from "./github.ts";
 import { gitHubProvider, NO_GITHUB_APP } from "./github-signin.ts";
@@ -7,6 +7,7 @@ import type { GoogleHosts } from "./google-signin.ts";
 import { BadHandoff, handoffKeyPair, keyGiver } from "./key-handoff.ts";
 import type { LocalDeps } from "./local.ts";
 import { BadRecoveryPhrase, parseRecoveryPhrase, recoveryPhrase } from "./phrase.ts";
+import { duplicateBots, duplicateKey, mergeBots, mergeable } from "./merge-bots.ts";
 import { BadSyncFile, type EntityKey } from "./records.ts";
 import { ProviderError, providerCode, type ProviderSecret, type SyncAccount, type SyncProvider } from "./provider.ts";
 import { RUNNER_TIMES, syncRunner, type RunOutcome } from "./runner.ts";
@@ -40,6 +41,10 @@ export interface AccountSyncDeps {
   now?: () => number;
   log?: (line: string) => void;
   times?: typeof RUNNER_TIMES;
+  /** Deletes a bot as the app does; the store's own delete where not given. */
+  deleteBot?: (id: string) => unknown;
+  /** This data folder's environment id, which its manifest tells the person's other computers. */
+  environmentId?: string;
   /** This computer's own other computers, read from Tailscale here; absent where Tailscale is not looked at. */
   tailnetPeers?: () => Promise<TailnetPeer[]>;
 }
@@ -143,7 +148,7 @@ export function createAccountSync(deps: AccountSyncDeps) {
     if (!held?.token || !key) { status = heldStatus(held); return { kind: "idle" }; }
     const started = generation;
     try {
-      await syncOnce({ ...deps.local, transport: await transportFor({ ...held, token: held.token }), key });
+      await syncOnce({ ...deps.local, transport: await transportFor({ ...held, token: held.token }), key, ...(deps.environmentId ? { environmentId: deps.environmentId } : {}) });
       if (started === generation) setStatus({ state: "ok", lastOkAt: now() });
       return { kind: "ok" };
     } catch (error) {
@@ -234,12 +239,14 @@ export function createAccountSync(deps: AccountSyncDeps) {
 
   function view(): AccountSyncView {
     const peers = folder.peers();
+    const environments = folder.peerEnvironments();
     const held = deps.vault.accountSync();
     return {
       status, account: held?.label ? { provider: held.provider, label: held.label } : null, device: folder.heldDevice(), policy: folder.policy(),
       providers: { google: providers.google.signIn !== null, github: providers.github.signIn !== null },
-      devices: Object.entries(peers).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+      devices: Object.entries(peers).map(([id, name]) => ({ id, name, ...(environments[id] ? { environmentId: environments[id] } : {}) })).sort((a, b) => a.name.localeCompare(b.name)),
       notices: folder.notices().map((notice) => ({ id: notice.copy, name: notice.name, device: notice.device, at: notice.at })),
+      duplicates: held?.label && held.key ? duplicateBots(deps.local.store, folder.keptApart()) : [],
       keyAsks: giver.pending(),
       asking: asking && now() < asking.expiresAt ? { name: asking.name, expiresAt: asking.expiresAt } : null,
     };
@@ -306,6 +313,27 @@ export function createAccountSync(deps: AccountSyncDeps) {
       const routines = deps.local.routines;
       if (!routines?.listRoutines().some((routine) => routine.id === routineId)) throw new AccountSyncRefusal(404, "unknown-routine", "No such routine on this computer.");
       routines.adopt((held) => held.routines.filter((routine) => routine.id === routineId && routine.runsOn !== runsOn).map((routine) => Object.assign(routine, { runsOn, updatedAt: now() })));
+      return view();
+    },
+
+    /** Makes same-named bots one, with this computer's newest synced first and again after, so no computer's newest
+     * messages are left on a bot that is gone. */
+    async mergeBots(keep: string, merge: string[]): Promise<AccountSyncMerged> {
+      const held = deps.vault.accountSync();
+      if (!held?.token || !held.key) throw connectFirst();
+      const store = deps.local.store;
+      const named = new Set([keep, ...merge].map((id) => store.bot(id)?.name.trim().toLocaleLowerCase()));
+      const unknown = [keep, ...merge].find((id) => !mergeable(store.bot(id)));
+      if (unknown) throw new AccountSyncRefusal(400, "unknown-bot", `No bot ${unknown} on this computer.`);
+      if (!merge.length || merge.includes(keep) || named.size !== 1) throw new AccountSyncRefusal(400, "bad-request", "Only bots of the same name are made one.");
+      await runner.runNow();
+      const merged = await mergeBots({ store, routines: deps.local.routines, deleteBot: deps.deleteBot ?? ((id) => store.deleteBot(id)) }, keep, merge);
+      await runner.runNow();
+      return { view: view(), ...merged };
+    },
+
+    keepApart(ids: string[]): AccountSyncView {
+      folder.keepApart(duplicateKey(ids));
       return view();
     },
 

@@ -9,6 +9,7 @@ import type { LocaleKey } from "@/locales";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { api, ApiError } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
+import { AccountSyncDuplicates } from "./AccountSyncDuplicates";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 
 const STATUS_REFRESH_MS = 30_000;
@@ -248,6 +249,7 @@ function ConnectedRows({ view, setView, reread }: { view: AccountSyncView; setVi
           </SettingRow>
         ))}
       </SettingsRows>
+      <AccountSyncDuplicates view={view} setView={setView} onError={(error) => setProblem(accountSyncError(error, provider))} />
       {keyNeeded && <KeyNeeded view={view} setView={setView} reread={reread} />}
       <SettingsRows>
         <SettingRow title={t("accountSync.work")} subtitle={t("accountSync.workHelp")}>
