@@ -285,12 +285,21 @@ Plan (exploración de Claude, `~/Projects/edu-bot-wt/reports/claude-m4-scout.md`
   - Pendiente: Google está en modo de prueba; solo entran las cuentas de prueba y la sesión dura 7 días. Para
     todos, falta que publiques la app en Google (Branding con la página web).
   - Pendiente: la prueba real con 2 computadores y tus cuentas de Google y GitHub.
-- [ ] **Versión 0.4.1: una sola lista de bots** (30-11; espera tu aprobación, va después de #93 y #94).
+- [x] **Versión 0.4.1 publicada: una sola lista de bots** (01-12).
+  [Release v0.4.1](https://github.com/EduardoMoraga/edu-bot/releases/tag/v0.4.1).
   Con la sincronización conectada, tus otros computadores salen del riel de la izquierda (sus bots ya están aquí) y
   los bots con el mismo nombre de dos computadores (Rugol, Edu) se ofrecen para unirlos en uno, con todas sus
   conversaciones, memoria y habilidades. La barra lateral dice "Sincronizar tus computadores · Sin conectar" hasta
   que conectas. La sesión de GitHub se renueva sola cada 8 horas. Prueba con 2 copias de Edu Bot en omarchy: con el
   GitHub de prueba y con el GitHub real (repo privado `edu-bot-sync-test`), las dos terminan con una sola lista.
+  - Corregido en Mac: del 1 al 9 de cada mes, Edu Bot no detenía los procesos que dejó una sesión anterior, porque
+    `ps` escribe el día con un espacio de más. Lo encontró la prueba de macOS el 01-12.
+  - Revisado: SHA256SUMS, las firmas de las 3 listas de actualización y que la publicada es igual a la revisada.
+    Los 3 instaladores (también el de Windows) traen los 2 client id y el secreto de Google.
+  - Prueba de actualización en Linux: la AppImage 0.4.0 publicada encontró la 0.4.1, la bajó y se reemplazó en su
+    lugar. El código de firma de la 0.4.0 acepta las listas de la 0.4.1 y rechaza una cambiada.
+  - Para ti: actualiza los 3 computadores (en Mac, a mano), conéctalos con la misma cuenta y une Rugol, Edu y
+    Edu Personal en Bots repetidos. El repo de prueba `edu-bot-sync-test` se puede borrar.
 
 ## Cómo trabajamos
 
