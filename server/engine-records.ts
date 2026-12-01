@@ -104,9 +104,12 @@ function exists(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
+/** macOS ps pads a one-digit day with a second space (`Tue Dec  1 …`), which a listing split into words loses. */
+const sameReading = (a: string, b: string) => a.replace(/\s+/g, " ") === b.replace(/\s+/g, " ");
+
 /** One process from two readings: the start tick (Linux) or lstart string, or on macOS within 2 s of when spawn returned. */
 function sameStart(leader: Leader, listed: string): boolean {
-  if (leader.start) return leader.start === listed;
+  if (leader.start) return sameReading(leader.start, listed);
   if (leader.at === null) return false;
   const seen = Date.parse(listed);
   return Number.isFinite(seen) && Math.abs(seen - leader.at) < 2_000;
@@ -177,7 +180,7 @@ function serverState(server: ServerRecord, self: { pid: number; boot: string | n
   if (pid === self.pid || !exists(pid)) return "dead";
   if (typeof server.start !== "string" || !server.start) return "unknown";
   const now = startOf(pid);
-  return now === null ? "unknown" : now === server.start ? "alive" : "dead";
+  return now === null ? "unknown" : sameReading(now, server.start) ? "alive" : "dead";
 }
 
 async function sweepRun(dir: string, tag: string, self: SweepSelf & { boot: string | null; ns: string | null }, log: (line: string) => void): Promise<void> {
