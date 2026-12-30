@@ -43,4 +43,5 @@ jobs:
         env:
           UPSTREAM_FETCH_URL: https://github.com/milind-soni/OpenMausBot.git
           GH_REPO: EduardoMoraga/edu-bot
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/upstream-sync.mjs publish
